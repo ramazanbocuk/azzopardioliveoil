@@ -183,6 +183,25 @@ describe("job worker", () => {
     expect(calls).toHaveLength(3);
   });
 
+  it("lets a customer reply to the shop's contact address, and never shows them the private alert address", async () => {
+    const confirmation = async (store: Record<string, string>) => {
+      await resetDb();
+      await seedCatalog();
+      await paidOrder();
+      await settings({ emailRecipient: "private@example.com" });
+      await db.setting.create({ data: { key: "store", value: store } });
+      const { calls, transport } = recorder();
+      await processJobs(db, { env: ENV, transport });
+      const bodies = calls.filter((call) => call.url.includes("resend")).map((call) => JSON.parse(call.body));
+      return bodies.find((body) => body.to[0] === "john@example.com");
+    };
+    expect((await confirmation({ email: "shop@example.com" })).reply_to).toBe("shop@example.com");
+    const withoutContact = await confirmation({});
+    expect(withoutContact.reply_to).toBeUndefined();
+    expect(JSON.stringify(withoutContact)).not.toContain("private@example.com");
+    expect((await confirmation({ email: "not an address" })).reply_to).toBeUndefined(); // still sent
+  });
+
   it("never lets two workers send the same job", async () => {
     await paidOrder();
     await settings({ emailRecipient: "owner@example.com", whatsappRecipient: "+32470123456", smsRecipient: "+32470123456", notifyBySms: true });
