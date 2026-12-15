@@ -32,7 +32,8 @@ Nothing below has been connected or tested against the real services. Each needs
 
 ### Email — Resend
 1. Create a Resend account and add your domain; add the DNS records it gives you.
-2. Set `RESEND_API_KEY` and `EMAIL_FROM` (an address on that domain).
+2. Set `RESEND_API_KEY` and `EMAIL_FROM` (an address on that domain). A Gmail or other free-mail address cannot be the sender.
+3. In Admin → Settings, fill in **Contact email** (shown to customers; contact-form messages and replies to customer emails go there) and **Email recipient** (private; owner alerts). These two can be any mailbox, Gmail included, and may be the same one.
 
 ### WhatsApp — Meta Cloud API
 1. Create a Meta Business account, verify the business, and add a WhatsApp Business phone number (a number not already used in the WhatsApp app).

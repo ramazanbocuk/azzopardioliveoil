@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { purgeOldConversations } from "./ai/assistant";
 import { expireProposals } from "./ai/proposals";
 import { purgeOldStaffConversations } from "./ai/staffAssistant";
@@ -7,7 +8,7 @@ import type { OutboxJob } from "@/generated/prisma/client";
 import { refreshTracking } from "./fulfilment";
 import { releaseExpiredReservations } from "./checkout";
 import type { Db } from "./db";
-import { ChannelError, NotConfigured, sendEmail, sendSms, sendWhatsAppTemplate, type Env, type Transport, Withheld } from "./notifications/channels";
+import { ChannelError, NotConfigured, sendEmail, sendSms, sendWhatsAppTemplate, type Email, type Env, type Transport, Withheld } from "./notifications/channels";
 import { contactEmail, customerConfirmationEmail, customerShippedEmail, newsletterConfirmEmail, ownerEmail, ownerText, ownerWhatsAppParameters, passwordResetEmail, staffPasswordResetEmail, customerRefundEmail, staffAlertEmail, wholesaleApprovedEmail } from "./notifications/messages";
 
 /**
@@ -38,6 +39,20 @@ type Settings = { emailRecipient?: string | null; whatsappRecipient?: string | n
 
 async function notificationSettings(db: Db): Promise<Settings> {
   return ((await db.setting.findUnique({ where: { key: "notifications" } }))?.value ?? {}) as Settings;
+}
+
+async function contactAddress(db: Db): Promise<string | null> {
+  const store = ((await db.setting.findUnique({ where: { key: "store" } }))?.value ?? {}) as { email?: string | null };
+  return store.email || null;
+}
+
+/**
+ * A customer who presses Reply reaches the shop's public contact address, not the sending address, which may have no mailbox.
+ * The address for owner alerts is private, so it is never used here. A mistyped address is left out rather than losing the email.
+ */
+async function withReplyAddress(db: Db, email: Email): Promise<Email> {
+  const address = z.email().safeParse(await contactAddress(db));
+  return address.success ? { ...email, replyTo: address.data } : email;
 }
 
 async function paidOrder(db: Db, job: OutboxJob) {
@@ -72,7 +87,7 @@ const handlers: Record<string, Handler> = {
   },
 
   async "notify.customer.confirmation"(db, job, { env, transport }) {
-    await sendEmail(customerConfirmationEmail(await paidOrder(db, job)), job.dedupeKey, env, transport);
+    await sendEmail(await withReplyAddress(db, customerConfirmationEmail(await paidOrder(db, job))), job.dedupeKey, env, transport);
   },
 
   async "notify.customer.shipped"(db, job, { env, transport }) {
@@ -87,7 +102,7 @@ const handlers: Record<string, Handler> = {
       const item = order.items.find((candidate) => candidate.id === line.orderItemId);
       return item ? [{ name: `${item.productName} ${item.variantLabel}`, quantity: line.quantity, lotNumber: line.lotNumber }] : [];
     });
-    await sendEmail(customerShippedEmail(order, shipment, { lines, toFollow: after.toFollow, first: after.first }), job.dedupeKey, env, transport);
+    await sendEmail(await withReplyAddress(db, customerShippedEmail(order, shipment, { lines, toFollow: after.toFollow, first: after.first })), job.dedupeKey, env, transport);
   },
 
   async "email.newsletter.confirm"(db, job, { env, transport }) {
@@ -96,7 +111,7 @@ const handlers: Record<string, Handler> = {
     if (!subscriber || subscriber.status !== "PENDING") throw new Skip("The address is no longer waiting for confirmation.");
     const email = newsletterConfirmEmail(subscriber);
     if (!email) throw new NotConfigured("Signed links (APP_SECRET of at least 32 characters)");
-    await sendEmail(email, job.dedupeKey, env, transport);
+    await sendEmail(await withReplyAddress(db, email), job.dedupeKey, env, transport);
   },
 
   async "email.password.reset"(db, job, { env, transport, now }) {
@@ -105,7 +120,7 @@ const handlers: Record<string, Handler> = {
     if (!customer || customer.erasedAt) throw new Skip("The account no longer exists.");
     const email = passwordResetEmail(customer, now);
     if (!email) throw new NotConfigured("Signed links (APP_SECRET of at least 32 characters)");
-    await sendEmail(email, job.dedupeKey, env, transport);
+    await sendEmail(await withReplyAddress(db, email), job.dedupeKey, env, transport);
   },
 
   async "email.staff.password.reset"(db, job, { env, transport, now }) {
@@ -179,19 +194,18 @@ const handlers: Record<string, Handler> = {
     const payload = job.payload as { orderId?: string; amountCents?: number; full?: boolean };
     const order = payload.orderId ? await db.order.findUnique({ where: { id: payload.orderId } }) : null;
     if (!order || !payload.amountCents) throw new Skip("The order no longer exists.");
-    await sendEmail(customerRefundEmail(order, payload.amountCents, payload.full === true), job.dedupeKey, env, transport);
+    await sendEmail(await withReplyAddress(db, customerRefundEmail(order, payload.amountCents, payload.full === true)), job.dedupeKey, env, transport);
   },
 
   async "notify.customer.wholesale_approved"(db, job, { env, transport }) {
     const id = (job.payload as { customerId?: string }).customerId;
     const customer = id ? await db.customer.findUnique({ where: { id } }) : null;
     if (!customer || customer.erasedAt || customer.wholesaleStatus !== "APPROVED") throw new Skip("The account is no longer an approved wholesale account.");
-    await sendEmail(wholesaleApprovedEmail(customer), job.dedupeKey, env, transport);
+    await sendEmail(await withReplyAddress(db, wholesaleApprovedEmail(customer)), job.dedupeKey, env, transport);
   },
 
   async "email.contact"(db, job, { env, transport }) {
-    const store = ((await db.setting.findUnique({ where: { key: "store" } }))?.value ?? {}) as { email?: string | null };
-    const to = store.email || (await notificationSettings(db)).emailRecipient;
+    const to = (await contactAddress(db)) || (await notificationSettings(db)).emailRecipient;
     if (!to) throw new Skip("No contact email is set in Settings.");
     await sendEmail(contactEmail(job.payload as { name: string; email: string; reference?: string; body: string }, to), job.dedupeKey, env, transport);
   },

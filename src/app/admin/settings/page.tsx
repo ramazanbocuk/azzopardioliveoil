@@ -24,7 +24,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/admin/s
           <TextArea label="Registered address" name="address" rows={3} defaultValue={text(store, "address")} className="sm:col-span-2" />
           <Field label="VAT number" name="vatNumber" defaultValue={text(store, "vatNumber")} />
           <Field label="Enterprise number" name="enterpriseNumber" defaultValue={text(store, "enterpriseNumber")} />
-          <Field label="Contact email" name="email" type="email" defaultValue={text(store, "email")} />
+          <Field label="Contact email" name="email" type="email" defaultValue={text(store, "email")} hint="Shown to customers. Contact-form messages and customers’ replies to shop emails arrive here." />
           <Field label="Contact phone" name="phone" defaultValue={text(store, "phone")} />
           <div className="sm:col-span-2">
             <Submit>Save store information</Submit>
@@ -61,7 +61,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/admin/s
 
       <Card title="Order notifications" description="Who is told when an order has been paid. These preferences are saved now; messages start being sent once the email, WhatsApp and SMS services are connected in the notifications phase.">
         <form action={saveNotifications} className="grid gap-4 sm:grid-cols-2">
-          <Field label="Email recipient" name="emailRecipient" type="email" defaultValue={text(notifications, "emailRecipient")} />
+          <Field label="Email recipient" name="emailRecipient" type="email" defaultValue={text(notifications, "emailRecipient")} hint="Private. New orders, stock and delivery alerts are sent here." />
           <Check label="Notify by email" name="notifyByEmail" defaultChecked={flag("notifyByEmail", true)} className="self-end" />
           <Field label="WhatsApp business number" name="whatsappBusinessNumber" defaultValue={text(notifications, "whatsappBusinessNumber")} hint="The number registered with the WhatsApp Business Platform." />
           <Field label="WhatsApp recipient" name="whatsappRecipient" defaultValue={text(notifications, "whatsappRecipient")} hint="International format, e.g. +32470123456." />
