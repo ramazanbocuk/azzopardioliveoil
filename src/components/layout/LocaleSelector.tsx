@@ -61,7 +61,7 @@ export function LocaleSelector({ countries, placement }: { countries: string[]; 
         <span className="sr-only">, {s.open}</span>
       </button>
 
-      <dialog ref={dialog} aria-labelledby={`locale-title-${placement}`} className="m-auto w-[min(92vw,30rem)] bg-ivory p-0 text-ink backdrop:bg-olive-950/60">
+      <dialog data-ground="light" ref={dialog} aria-labelledby={`locale-title-${placement}`} className="m-auto w-[min(92vw,30rem)] bg-ivory p-0 text-ink backdrop:bg-olive-950/60">
         <form action={apply} className="p-7">
           <h2 id={`locale-title-${placement}`} className="text-h3">
             {s.title}

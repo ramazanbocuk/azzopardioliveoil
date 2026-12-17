@@ -39,8 +39,9 @@
 
   /* Layout */
   --spacing-gutter: clamp(1.25rem, 4vw, 4rem);
-  --spacing-section: clamp(6rem, 13vw, 13rem);
-  --spacing-section-sm: clamp(4rem, 8vw, 7.5rem);
+  /* Two sections meet with twice this between them, so it stays under a screen's height. */
+  --spacing-section: clamp(5rem, 9vw, 9.5rem);
+  --spacing-section-sm: clamp(4rem, 7vw, 6.5rem);
 
   /* Motion */
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
@@ -122,8 +123,24 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-gold-700);
+  outline: 2px solid var(--focus-ring, var(--color-gold-700));
   outline-offset: 3px;
+}
+
+/*
+   The focus ring must stand 3:1 against the ground around it (WCAG 1.4.11).
+   Gold 700 does on ivory and paper, but only 2.1:1 on olive and 1.2:1 on
+   terracotta. A dark section says so with data-ground; anything light set
+   inside one (a dialog, a ticket) says data-ground="light".
+*/
+[data-ground="light"] {
+  --focus-ring: var(--color-gold-700);
+}
+[data-ground="olive"] {
+  --focus-ring: var(--color-gold-300);
+}
+[data-ground="terracotta"] {
+  --focus-ring: var(--color-ivory);
 }
 
 /* ==========================================================================
