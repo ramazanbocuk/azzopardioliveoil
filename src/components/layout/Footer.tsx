@@ -43,7 +43,7 @@ export async function Footer() {
   ];
 
   return (
-    <footer className="grain bg-olive-950 text-ivory">
+    <footer data-ground="olive" className="grain bg-olive-950 text-ivory">
       <div className="container-page relative z-10 pb-10 pt-section-sm">
         <div className="grid gap-x-8 gap-y-14 lg:grid-cols-12">
           <div className="lg:col-span-5">

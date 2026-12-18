@@ -37,7 +37,7 @@ async function Announcement() {
   const [announcement, { m }] = await Promise.all([getAnnouncement(), getI18n()]);
   if (!announcement) return null;
   return (
-    <aside aria-label={m.common.announcement} className="bg-olive-900 px-5 py-3 text-center text-ivory">
+    <aside data-ground="olive" aria-label={m.common.announcement} className="bg-olive-900 px-5 py-3 text-center text-ivory">
       <p className="text-small">
         {announcement.link ? (
           <Link href={announcement.link} className="underline underline-offset-4">

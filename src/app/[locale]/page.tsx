@@ -1,6 +1,6 @@
 import { Hero } from "@/components/home/Hero";
 import { Process } from "@/components/home/Process";
-import { Featured, Groves, Heritage, Intro, Journal, Newsletter, Philosophy, Testimonials, Traceability } from "@/components/home/Sections";
+import { Featured, Groves, Heritage, Intro, Journal, Newsletter, Philosophy, Traceability } from "@/components/home/Sections";
 import { Showcase } from "@/components/home/Showcase";
 import { GroveScene } from "@/components/ui/GroveScene";
 import { JsonLd, siteUrl } from "@/components/ui/JsonLd";
@@ -34,7 +34,6 @@ export default async function HomePage() {
       <Featured items={items.slice(0, 3)} />
       <Process />
       <Traceability />
-      <Testimonials />
       <Journal />
       <Newsletter />
     </>

@@ -40,7 +40,7 @@ export const ja: Messages = {
   },
   footer: {
     label: "フッター",
-    tagline: "丁寧に選び、ロットごとに番号を付けた高ポリフェノールのオリーブオイル。",
+    tagline: "私たち二人が選び、ロットごとに番号を付けた高ポリフェノールのオリーブオイル。",
     shopTitle: "ショップ",
     shopAll: "すべての商品",
     evoo: "エキストラバージンオリーブオイル",

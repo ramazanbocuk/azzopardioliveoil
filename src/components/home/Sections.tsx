@@ -20,7 +20,7 @@ export function Intro() {
           <p className="text-label text-stone-700">Who we are</p>
         </Reveal>
         <div className="lg:col-span-9">
-          <SplitHeading id="intro-title" className="text-h1 max-w-[19ch]">
+          <SplitHeading id="intro-title" className="text-h2 max-w-[24ch]">
             We are a husband and wife who choose high-polyphenol extra virgin olive oils from around the Mediterranean, one lot at a time.
           </SplitHeading>
           <Reveal delay={0.15} className="mt-10 grid gap-8 sm:grid-cols-2 lg:max-w-[52rem]">
@@ -44,7 +44,7 @@ export function Heritage() {
       <div className="container-page grid gap-x-8 gap-y-14 lg:grid-cols-12">
         <div className="lg:col-span-6">
           <div className="relative aspect-[4/5]">
-            <Plate parallax={10} tone="olive" label="an olive grove at harvest" />
+            <Plate parallax={10} tone="olive" label="olives at harvest" />
           </div>
         </div>
 
@@ -67,7 +67,7 @@ export function Heritage() {
 
           <div className="ml-auto w-3/5 lg:w-2/3">
             <div className="relative aspect-[4/3]">
-              <Plate parallax={14} tone="terracotta" label="the mill" />
+              <Plate parallax={14} tone="terracotta" label="a lot being tasted at our table" />
             </div>
           </div>
         </div>
@@ -86,7 +86,7 @@ export function Groves() {
               <p className="text-label text-stone-700">Origins &amp; harvest</p>
             </Reveal>
             <SplitHeading id="groves-title" className="text-h1 mt-4">
-              In the grove
+              Following the harvest
             </SplitHeading>
           </div>
           <Reveal>
@@ -99,19 +99,19 @@ export function Groves() {
         <div className="mt-14 grid grid-cols-6 gap-4 sm:gap-6 lg:grid-cols-12 lg:gap-8">
           <div className="col-span-6 lg:col-span-7">
             <div className="relative aspect-[3/2]">
-              <Plate parallax={10} tone="dawn" label="the grove at midday">
+              <Plate parallax={10} tone="dawn" label="olive trees at midday">
                 <GroveScene id="groves-noon" tone="noon" seed={4} className="absolute inset-0 h-full w-full" />
               </Plate>
             </div>
           </div>
           <div className="col-span-3 lg:col-span-3 lg:pt-[9vw]">
             <div className="relative aspect-[3/4]">
-              <Plate parallax={14} tone="stone" label="nets under the trees" />
+              <Plate parallax={14} tone="stone" label="olives just picked" />
             </div>
           </div>
           <div className="col-span-3 lg:col-span-2 lg:pt-[3vw]">
             <div className="relative aspect-[3/4] lg:aspect-[2/3]">
-              <Plate parallax={8} tone="gold" label="hands sorting fruit" />
+              <Plate parallax={8} tone="gold" label="oil poured over bread" />
             </div>
           </div>
         </div>
@@ -122,7 +122,7 @@ export function Groves() {
 
 const principles = [
   { title: "High in polyphenols, by measurement", body: "We look for oils high in polyphenols, and we ask a laboratory rather than take anyone’s word for it. Then the oil has to taste right." },
-  { title: "One lot, one number", body: "Each lot is kept apart under its own number. Lots are not blended to hide a weak one." },
+  { title: "One lot, one number", body: "Each lot is kept apart under its own number, so what you read about a bottle is about that bottle." },
   { title: "Say only what we can show", body: "Certificates, analyses and awards appear on a bottle’s page only when the documents exist." },
 ];
 
@@ -190,7 +190,7 @@ const ticketRows = ["Origin", "Harvest", "Milled", "Bottled"];
 
 export function Traceability() {
   return (
-    <section aria-labelledby="trace-title" className="grain bg-olive-900 text-ivory">
+    <section data-ground="olive" aria-labelledby="trace-title" className="grain bg-olive-900 text-ivory">
       <div className="container-page relative z-10 grid items-center gap-x-8 gap-y-16 py-section lg:grid-cols-12">
         <div className="lg:col-span-6">
           <Reveal>
@@ -229,36 +229,6 @@ export function Traceability() {
             <p className="text-ticket mt-6 border-t border-dashed border-ink/40 pt-4 text-terracotta-700">Sample ticket. Details are entered per lot.</p>
           </div>
         </Reveal>
-      </div>
-    </section>
-  );
-}
-
-export function Testimonials() {
-  return (
-    <section data-tone="#eae3d3" aria-labelledby="voices-title" className="py-section">
-      <div className="container-page">
-        <div className="grid gap-x-8 gap-y-6 lg:grid-cols-12">
-          <Reveal className="lg:col-span-3">
-            <p className="text-label text-stone-700">From our customers</p>
-          </Reveal>
-          <SplitHeading id="voices-title" className="text-h2 max-w-[20ch] lg:col-span-9">
-            Reviews appear here once the first orders have been delivered and verified.
-          </SplitHeading>
-        </div>
-        <ul className="mt-14 grid gap-8 md:grid-cols-3">
-          {[0, 1, 2].map((index) => (
-            <li key={index}>
-              <Reveal delay={index * 0.12} className="flex h-full flex-col border border-dashed border-ink/30 p-7">
-                <span aria-hidden="true" className="font-serif text-[4rem] leading-[0.6] text-gold-700">
-                  “
-                </span>
-                <blockquote className="mt-4 flex-1 font-serif text-[1.375rem] italic leading-snug text-ink/80">A verified customer’s own words will be set here.</blockquote>
-                <p className="text-ticket mt-8 text-stone-700">Name · City · Lot purchased</p>
-              </Reveal>
-            </li>
-          ))}
-        </ul>
       </div>
     </section>
   );
@@ -314,7 +284,7 @@ export function Journal() {
 
 export function Newsletter() {
   return (
-    <section aria-labelledby="newsletter-title" className="grain bg-terracotta-700 text-ivory">
+    <section data-ground="terracotta" aria-labelledby="newsletter-title" className="grain bg-terracotta-700 text-ivory">
       <div className="container-page relative z-10 grid gap-x-8 gap-y-12 py-section-sm lg:grid-cols-12 lg:items-end">
         <div className="lg:col-span-6">
           <SplitHeading id="newsletter-title" className="text-h1 max-w-[12ch]">
