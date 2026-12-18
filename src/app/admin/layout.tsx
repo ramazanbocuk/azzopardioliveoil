@@ -182,7 +182,13 @@ function SetUpTwoFactor({ name, pending }: { name: string; pending: { secret: st
   );
 }
 
-/** Nothing below this renders without a valid admin session; services re-check on every call. */
+/**
+ * What a visitor SEES: the sign-in or two-factor screen instead of the panel.
+ * It does not stop the page below from running: Next.js renders a page in
+ * parallel with its layout and sends its data in the same response. So every
+ * page checks `mustEnrol` itself, and every service checks the role again
+ * (tests/unit/adminPages.test.ts fails if a page leaves that out).
+ */
 async function Gate({ children }: { children: ReactNode }) {
   const ctx = await adminCtx();
   if (!ctx.admin) return <SignedOut signIn={<SignIn />} forgot={<ForgotPassword />} reset={<ChooseNewPassword />} />;

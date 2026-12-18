@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { OrderDocument, type SlipShipment } from "@/components/admin/OrderDocument";
 import { documentSettings, getOrder } from "@/server/admin";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { afterShipment } from "@/server/stock";
 
@@ -13,7 +14,7 @@ export const metadata = { title: "Packing slip" };
  */
 export default async function PackingSlipPage({ params, searchParams }: PageProps<"/admin/orders/[id]/packing-slip">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const [order, settings] = await Promise.all([getOrder(ctx, id), documentSettings(ctx)]);
 

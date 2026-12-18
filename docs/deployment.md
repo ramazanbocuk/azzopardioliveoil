@@ -36,7 +36,7 @@ Recommended setup: **Vercel** (Frankfurt, `fra1`) for the application and **Neon
 | Carrier keys (`BPOST_…`, `DHL_EXPRESS_…`, `UPS_…`, `FEDEX_…`) | To book labels | See `shipping.md` |
 | `APP_ENV` | On staging only | `staging`. See "Staging" below |
 | `STAGING_EMAIL_ALLOW` | On staging only | Addresses or `@domains` that may be emailed from staging |
-| `ADMIN_HOST` | Optional | The admin panel's own host name; the panel then answers only there |
+| `ADMIN_HOST` | Required for the live shop | The admin panel's own host name; the panel then answers only there. Without it, System status reports a failure on production |
 
 The server refuses to start in production if a required variable is missing, and logs a `[config] warning` line for each integration that is not connected.
 

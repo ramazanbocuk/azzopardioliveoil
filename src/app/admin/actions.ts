@@ -488,14 +488,23 @@ export async function uploadBatchDocument(batchId: string, form: FormData) {
     const file = form.get("file");
     const data = file instanceof File ? new Uint8Array(await file.arrayBuffer()) : new Uint8Array();
     await provenance.addBatchDocument(ctx, batchId, { data, title: String(form.get("title") ?? ""), kind: String(form.get("kind") ?? "") });
-  }, "Document uploaded. It is not shown to customers until it is verified.");
+  }, "Document uploaded. Customers never see this original: upload a copy with every producer, grove, mill and sample-submitter name removed, then verify.");
 }
 
-export async function verifyBatchDocument(batchId: string, documentId: string, verified: boolean) {
+export async function verifyBatchDocument(batchId: string, documentId: string, verified: boolean, form?: FormData) {
   await run(`/admin/lots/${batchId}`, async (ctx) => {
-    await provenance.setDocumentVerified(ctx, documentId, verified);
+    await provenance.setDocumentVerified(ctx, documentId, verified, form?.get("confirmedRedacted") === "on");
     updateTag("catalog");
-  }, verified ? "Document verified." : "Verification withdrawn.");
+  }, verified ? "Document verified. Customers can now open the customer copy." : "Verification withdrawn.");
+}
+
+export async function uploadPublicCopy(batchId: string, documentId: string, form: FormData) {
+  await run(`/admin/lots/${batchId}`, async (ctx) => {
+    const file = form.get("file");
+    const data = file instanceof File ? new Uint8Array(await file.arrayBuffer()) : new Uint8Array();
+    await provenance.addPublicCopy(ctx, documentId, data);
+    updateTag("catalog");
+  }, "Customer copy uploaded. Check every page of it, then verify.");
 }
 
 export async function removeBatchDocument(batchId: string, documentId: string) {

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge, Card, Flash, LinkButton, Page, Submit, cellLink, dateTime } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { listReviews } from "@/server/backoffice";
 import { reviewStatus } from "../actions";
@@ -8,7 +9,7 @@ export const metadata = { title: "Reviews" };
 
 export default async function ReviewsPage({ searchParams }: PageProps<"/admin/reviews">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const params = await searchParams;
   const status = typeof params.status === "string" ? params.status : "";
   const { rows, counts } = await listReviews(ctx, status);

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { SelectAll } from "@/components/admin/SelectAll";
 import { Badge, Card, Field, Flash, LinkButton, Page, Select, Submit, Table, cellLink, dateTime, money } from "@/components/admin/ui";
 import { BULK_ACTIONS, listOrders } from "@/server/admin";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { FULFILMENT_LABEL, ORDER_STATUSES, ORDER_STATUS_LABEL } from "@/server/orderStatus";
 import { bulkOrders } from "../actions";
@@ -13,7 +14,7 @@ const FILTERS = ["q", "status", "payment", "fulfilment", "country", "from", "to"
 
 export default async function OrdersPage({ searchParams }: PageProps<"/admin/orders">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const params = await searchParams;
   const filter = Object.fromEntries(FILTERS.map((key) => [key, typeof params[key] === "string" ? params[key] : ""])) as Record<(typeof FILTERS)[number], string>;
   const result = await listOrders(ctx, { ...filter, page: Number(params.page) || 1 });

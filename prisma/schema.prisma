@@ -193,11 +193,17 @@ model BatchDocument {
   kind         BatchDocumentKind
   title        String
   url          String
-  /// An uploaded PDF is kept in the database and served from /media/certificate/{id} once verified and its batch is published.
+  /// The PDF as uploaded. Staff only: a laboratory report usually names who sent the sample.
   data         Bytes?
   mime         String?
   bytes        Int?
   uploadedById String?
+  /// The copy customers get from /media/certificate/{id}: uploaded separately with every producer, grove,
+  /// mill and sample-submitter name removed, then rebuilt without metadata. Required before verification.
+  publicData         Bytes?
+  publicBytes        Int?
+  publicUploadedById String?
+  publicUploadedAt   DateTime?
   verifiedAt   DateTime?
   verifiedById String?
   createdAt    DateTime          @default(now())
@@ -605,6 +611,8 @@ model OrderItem {
   backorderQuantity Int                @default(0)
   /// Units taken off the order after payment because they will not be supplied.
   cancelledQuantity Int                @default(0)
+  /// Units put back into stock by a refund. Each unit can come back only once.
+  restockedQuantity Int                @default(0)
   // Customs snapshot, needed on labels for destinations outside the EU
   weightGrams       Int                @default(0)
   hsCode            String?
@@ -1393,6 +1401,9 @@ model SupportRequest {
   status         String          @default("OPEN")
   /// Set by the assistant when the customer sounds upset or the matter is about money, safety or a missing parcel.
   urgent         Boolean         @default(false)
+  /// Whether the email given belongs to the order named: null when no order was named or it does not exist.
+  /// A request from someone else's address about an order must not get that order's details by reply.
+  orderEmailMatches Boolean?
   handledById    String?
   handledAt      DateTime?
   staffNote      String?
@@ -1419,4 +1430,16 @@ model KnowledgeArticle {
   updatedAt   DateTime @updatedAt
 
   @@index([audience, isPublished])
+}
+
+/// Money set aside for an assistant reply while it is being written, so that replies running at the
+/// same moment cannot all pass the monthly budget check together. Deleted when the reply ends; one
+/// left behind by a crash stops counting when it expires.
+model AiBudgetHold {
+  id        String   @id @default(cuid())
+  micros    Int
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
 }

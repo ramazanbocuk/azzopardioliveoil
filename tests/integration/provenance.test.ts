@@ -5,8 +5,14 @@ import { storefrontSchema } from "@/graphql/storefront";
 import { saveBatch } from "@/server/admin";
 import { loadCatalog } from "@/server/catalogView";
 import type { Ctx } from "@/server/context";
+import { PDFDocument } from "pdf-lib";
+import { addProductPhoto } from "@/server/backoffice";
+import { lookupLot } from "@/server/catalog";
+import { GET as servePhoto } from "@/app/media/[id]/route";
+import { recleanStoredPhotos } from "@/server/photos";
 import {
   addBatchDocument,
+  addPublicCopy,
   addLabResult,
   deleteRegion,
   getBatchDetail,
@@ -22,10 +28,10 @@ import {
   setDocumentVerified,
   setLabResultVerified,
 } from "@/server/provenance";
-import { createAdmin, createClient, db, resetDb, seedCatalog } from "../helpers";
+import { createAdmin, createClient, db, makePdf, resetDb, seedCatalog, verifyWithCopy } from "../helpers";
 
 const server = createServer(storefrontSchema);
-const PDF = new TextEncoder().encode("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n");
+let PDF: Uint8Array;
 
 async function staff(role: "ADMINISTRATOR" | "MANAGER" | "STAFF"): Promise<Ctx> {
   const { email } = await createAdmin(role);
@@ -44,6 +50,7 @@ async function lot(isPublished: boolean, lotNumber = "AZ-0001") {
 
 beforeEach(async () => {
   await resetDb();
+  PDF ??= await makePdf("Analysis report. Sample sent by a named producer.");
   productId = (await seedCatalog()).product.id;
   manager = await staff("MANAGER");
   worker = await staff("STAFF");
@@ -146,7 +153,7 @@ describe("laboratory results", () => {
 
     await refused(setLabResultVerified(worker, polyphenols, true), "FORBIDDEN"); // the person who types is not the person who verifies
     await refused(setLabResultVerified(manager, polyphenols, true), "BAD_INPUT"); // the certificate itself is not verified yet
-    await setDocumentVerified(manager, documentId, true);
+    await verifyWithCopy(manager, documentId);
     await setLabResultVerified(manager, polyphenols, true);
     expect(await shown()).toEqual([["polyphenols", 612, "mg/kg"]]);
     await setLabResultVerified(manager, acidity, true);
@@ -172,7 +179,7 @@ describe("laboratory results", () => {
     const batch = await lot(false);
     const documentId = await addBatchDocument(worker, batch.id, { data: PDF, title: "Report", kind: "ANALYSIS" });
     const result = await addLabResult(worker, batch.id, { measure: "peroxide", value: "6.4", laboratory: "Example Lab", testedAt: "2026-03-02", documentId });
-    await setDocumentVerified(manager, documentId, true);
+    await verifyWithCopy(manager, documentId);
     await setLabResultVerified(manager, result, true);
     expect((await publicLabResults(db, [batch.id])).size).toBe(0);
     expect(await served(documentId)).toBe(404);
@@ -184,7 +191,7 @@ describe("laboratory results", () => {
   it("will not verify a number without a laboratory, a date and a certificate", async () => {
     const batch = await lot(true);
     const documentId = await addBatchDocument(worker, batch.id, { data: PDF, title: "Report", kind: "ANALYSIS" });
-    await setDocumentVerified(manager, documentId, true);
+    await verifyWithCopy(manager, documentId);
     const bare = await addLabResult(worker, batch.id, { measure: "polyphenols", value: "500" });
     const undated = await addLabResult(worker, batch.id, { measure: "polyphenols", value: "500", laboratory: "Example Lab", documentId });
     const unattached = await addLabResult(worker, batch.id, { measure: "polyphenols", value: "500", laboratory: "Example Lab", testedAt: "2026-03-02" });
@@ -236,14 +243,16 @@ describe("certificates", () => {
     const batch = await lot(true);
     const documentId = await addBatchDocument(worker, batch.id, { data: PDF, title: "Report", kind: "ANALYSIS" });
     expect(await served(documentId)).toBe(404);
-    await refused(setDocumentVerified(worker, documentId, true), "FORBIDDEN");
-    await setDocumentVerified(manager, documentId, true);
+    await refused(setDocumentVerified(worker, documentId, true, true), "FORBIDDEN");
+    await verifyWithCopy(manager, documentId);
 
     const response = await publicCertificate(new Request("http://localhost/"), { params: Promise.resolve({ id: documentId }) });
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("application/pdf");
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(new Uint8Array(await response.arrayBuffer())).toEqual(PDF);
+    const body = new Uint8Array(await response.arrayBuffer());
+    expect(body).not.toEqual(PDF); // never the original as uploaded
+    expect(body).toEqual(new Uint8Array((await db.batchDocument.findUniqueOrThrow({ where: { id: documentId } })).publicData!));
 
     await db.product.update({ where: { id: productId }, data: { isVisible: false } });
     expect(await served(documentId)).toBe(404);
@@ -265,7 +274,7 @@ describe("the list of what is missing", () => {
     expect(before.lotsComplete).toBe(0);
 
     const documentId = await addBatchDocument(worker, batch.id, { data: PDF, title: "Report", kind: "ANALYSIS" });
-    await setDocumentVerified(manager, documentId, true);
+    await verifyWithCopy(manager, documentId);
     for (const [measure, value] of [["polyphenols", "612"], ["free_acidity", "0.21"], ["peroxide", "6.4"]]) {
       await setLabResultVerified(manager, await addLabResult(worker, batch.id, { measure, value, laboratory: "Example Lab", testedAt: "2026-03-02", documentId }), true);
     }
@@ -273,5 +282,88 @@ describe("the list of what is missing", () => {
     const after = await intelligenceOverview(worker);
     expect(after.lots.find((entry) => entry.lotNumber === "AZ-0001")).toMatchObject({ missing: [], verifiedResults: 3, waiting: 1 });
     expect(after).toMatchObject({ lotsComplete: 1, waiting: 1 });
+  });
+});
+
+// Security assessment 2026-12. Each test is the proof of a weakness, turned round.
+describe("what a published document gives away (H-03)", () => {
+  it("publishes only a separate customer copy, after a manager confirms the names are removed", async () => {
+    const batch = await lot(true);
+    const original = await makePdf("Sample submitted by Example Estate", { author: "Example Estate", title: "Report for Example Estate" });
+    const documentId = await addBatchDocument(worker, batch.id, { data: original, title: "Analysis report", kind: "ANALYSIS" });
+
+    await refused(setDocumentVerified(manager, documentId, true, true), "BAD_INPUT"); // no customer copy yet
+    expect(await served(documentId)).toBe(404);
+
+    // The copy a manager uploads may still carry the producer in its metadata; it is rebuilt without it.
+    await refused(addPublicCopy(worker, documentId, original), "FORBIDDEN");
+    await addPublicCopy(manager, documentId, await makePdf("Analysis report", { author: "Example Estate", title: "Report for Example Estate" }));
+    await refused(setDocumentVerified(manager, documentId, true), "BAD_INPUT"); // the confirmation box was not ticked
+    await setDocumentVerified(manager, documentId, true, true);
+
+    const response = await publicCertificate(new Request("http://localhost/"), { params: Promise.resolve({ id: documentId }) });
+    const body = new Uint8Array(await response.arrayBuffer());
+    expect(Buffer.from(body).includes("Example Estate")).toBe(false);
+    const copy = await PDFDocument.load(body, { updateMetadata: false });
+    expect([copy.getAuthor(), copy.getTitle(), copy.getProducer(), copy.getCreator()]).toEqual([undefined, undefined, undefined, undefined]);
+    expect(copy.getPageCount()).toBe(1);
+
+    // Replacing the copy withdraws the verification: the new one has not been checked.
+    await addPublicCopy(manager, documentId, await makePdf("Analysis report, second scan"));
+    expect(await served(documentId)).toBe(404);
+    expect((await db.auditLog.findFirstOrThrow({ where: { action: "batch.document.verify" } })).data).toMatchObject({ confirmedRedacted: true });
+  });
+
+  it("refuses a document title that names a producer, a grove or a mill", async () => {
+    const batch = await lot(true);
+    await db.producer.create({ data: { slug: "example-estate", name: "Example Estate", countryCode: "GR" } });
+    await db.batch.update({ where: { id: batch.id }, data: { grove: "North Grove", mill: "Hill Mill" } });
+    for (const title of ["Example Estate analysis", "Report, north grove", "HILL MILL certificate"]) await refused(addBatchDocument(worker, batch.id, { data: PDF, title, kind: "ANALYSIS" }), "BAD_INPUT");
+    expect(await db.batchDocument.count()).toBe(0);
+  });
+});
+
+describe("hidden products in the lot lookup (H-31)", () => {
+  it("answers a lot of a hidden or deleted product as if it did not exist", async () => {
+    const batch = await lot(true);
+    const documentId = await addBatchDocument(worker, batch.id, { data: PDF, title: "Report", kind: "ANALYSIS" });
+    await verifyWithCopy(manager, documentId);
+    await setLabResultVerified(manager, await addLabResult(worker, batch.id, { measure: "polyphenols", value: "612", laboratory: "Example Lab", testedAt: "2026-03-02", documentId }), true);
+    expect(await lookupLot(db, "10.0.0.1", "AZ-0001")).not.toBeNull();
+
+    await db.product.update({ where: { id: productId }, data: { isVisible: false } });
+    expect(await lookupLot(db, "10.0.0.1", "AZ-0001")).toBeNull();
+    expect((await publicLabResults(db, [batch.id])).size).toBe(0);
+    expect(await served(documentId)).toBe(404);
+
+    await db.product.update({ where: { id: productId }, data: { isVisible: true, deletedAt: new Date() } });
+    expect(await lookupLot(db, "10.0.0.1", "AZ-0001")).toBeNull();
+  });
+});
+
+describe("photo metadata (H-02)", () => {
+  // A JPEG with an EXIF block naming the photographer and a GPS position, as a phone writes it.
+  async function phonePhoto() {
+    const sharp = (await import("sharp")).default;
+    return new Uint8Array(await sharp({ create: { width: 40, height: 30, channels: 3, background: "#6b7a3a" } }).jpeg().withExif({ IFD0: { Artist: "Example Estate", ImageDescription: "Pressing at Example Estate mill" }, IFD3: { GPSLatitudeRef: "N", GPSLatitude: "37/1 30/1 0/1" } }).toBuffer());
+  }
+  const hasMetadata = (bytes: Uint8Array) => Buffer.from(bytes).includes("Exif\0\0") || Buffer.from(bytes).includes("Example Estate");
+
+  it("stores and serves only the picture", async () => {
+    const original = await phonePhoto();
+    expect(hasMetadata(original)).toBe(true);
+    const imageId = await addProductPhoto(manager, productId, { data: original, alt: "Bottle on a table" });
+    const response = await servePhoto(new Request("http://localhost/"), { params: Promise.resolve({ id: imageId }) });
+    expect(response.status).toBe(200);
+    expect(hasMetadata(new Uint8Array(await response.arrayBuffer()))).toBe(false);
+  });
+
+  it("cleans photos stored before uploads were cleaned, under a new address", async () => {
+    const old = await db.productImage.create({ data: { productId, url: "/media/old", alt: "Old", data: await phonePhoto(), mime: "image/jpeg", bytes: 1 } });
+    expect(await recleanStoredPhotos(db)).toEqual({ cleaned: 1, failed: [] });
+    expect(await db.productImage.findUnique({ where: { id: old.id } })).toBeNull();
+    const [fresh] = await db.productImage.findMany({ where: { productId } });
+    expect(fresh).toMatchObject({ alt: "Old", url: `/media/${fresh.id}` });
+    expect(hasMetadata(new Uint8Array(fresh.data!))).toBe(false);
   });
 });

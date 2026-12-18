@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Badge, Card, Check, Field, Flash, LinkButton, Page, Submit, Table, cellLink, money } from "@/components/admin/ui";
 import { listProducts } from "@/server/admin";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { saveCategory } from "../actions";
 
@@ -8,7 +9,7 @@ export const metadata = { title: "Products" };
 
 export default async function ProductsPage({ searchParams }: PageProps<"/admin/products">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [products, categories, params] = await Promise.all([listProducts(ctx), ctx.db.category.findMany({ orderBy: { position: "asc" } }), searchParams]);
 
   return (

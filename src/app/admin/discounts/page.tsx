@@ -1,6 +1,6 @@
 import { CURRENCIES } from "@/i18n/currency";
 import { Badge, Card, Check, Field, Flash, Page, Select, Submit, euros, isoDay } from "@/components/admin/ui";
-import { requireAdmin } from "@/server/auth";
+import { mustEnrol, requireAdmin } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { saveDiscount } from "../actions";
 
@@ -8,7 +8,7 @@ export const metadata = { title: "Discounts" };
 
 export default async function DiscountsPage({ searchParams }: PageProps<"/admin/discounts">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   requireAdmin(ctx, "VIEW", "discounts");
   const [discounts, params] = await Promise.all([ctx.db.discount.findMany({ orderBy: { createdAt: "desc" } }), searchParams]);
 

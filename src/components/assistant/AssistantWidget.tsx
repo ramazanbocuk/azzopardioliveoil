@@ -5,12 +5,13 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@/components/ui/Link";
 import { useI18n } from "@/i18n/client";
 import { useCartActions } from "@/lib/store";
+import { ASSISTANT_STORE_KEY, onAssistantForget } from "./chatMemory";
 
 type Actions = { products: { slug: string; name: string; blurb: string; price: string; url: string }[]; cart: { sku: string; quantity: number; name: string; price: string }[]; handover: { reference: string } | null };
 type Entry = { from: "you" | "assistant"; text: string; actions?: Actions; note?: boolean };
 type Saved = { conversationId: string | null; entries: Entry[] };
 
-const STORE_KEY = "azz.assistant.v1";
+const STORE_KEY = ASSISTANT_STORE_KEY;
 const MAX_CHARS = 1500;
 
 function load(): Saved {
@@ -62,6 +63,8 @@ export function AssistantWidget() {
       // Storage unavailable: the conversation simply does not survive a reload.
     }
   }, [state]);
+  // Signing out forgets the conversation on screen as well as the stored copy.
+  useEffect(() => onAssistantForget(() => setState({ conversationId: null, entries: [] })), []);
   useEffect(() => {
     if (open) end.current?.scrollIntoView({ block: "end" });
   }, [open, state.entries.length, busy]);

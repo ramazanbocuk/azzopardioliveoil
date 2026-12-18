@@ -3,7 +3,7 @@ import { LOCALE_COOKIE, ONE_YEAR, isLocale, type Locale } from "@/i18n/config";
 import { hashToken } from "./crypto";
 import type { Db } from "./db";
 
-export const COOKIE = { session: "azz_session", cart: "azz_cart", admin: "azz_admin" } as const;
+export const COOKIE = { session: "azz_session", cart: "azz_cart", admin: "azz_admin", chat: "azz_chat" } as const;
 
 const DAY = 60 * 60 * 24;
 export const TTL = { session: 30 * DAY, cart: 60 * DAY, admin: 12 * 60 * 60 } as const;

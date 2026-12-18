@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Badge, Card, Flash, LinkButton, Page, Stat, Table, cellLink, dateTime, money } from "@/components/admin/ui";
 import { dashboard } from "@/server/admin";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 
 export const metadata = { title: "Dashboard" };
@@ -32,7 +33,7 @@ function RevenueChart({ days }: { days: { day: string; revenueCents: number; ord
 
 export default async function DashboardPage({ searchParams }: PageProps<"/admin">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [stats, params] = await Promise.all([dashboard(ctx), searchParams]);
   // Revenue figures are in euro. Sales in other currencies are listed apart, never added in.
   const elsewhere = stats.otherCurrencies.map((row) => `${money(row.revenueCents, row.currency)} from ${row.paidOrders} order${row.paidOrders === 1 ? "" : "s"}`).join("; ");

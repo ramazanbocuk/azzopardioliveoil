@@ -404,7 +404,7 @@ describe("drafts", () => {
     const [email, article, source, translation, label, note] = results(1);
 
     expect(email.note).toContain("NOT been sent");
-    expect(reply.actions.drafts).toEqual([{ to: "greta@example.com", subject: "Your order AZZ-20001", body: "Dear Greta,\n\nYour second parcel will follow." }]);
+    expect(reply.actions.drafts).toEqual([{ to: "greta@example.com", subject: "Your order AZZ-20001", body: "Dear Greta,\n\nYour second parcel will follow.", warning: null }]); // the address is on the order, so no warning
     expect(await db.outboxJob.count()).toBe(0); // no message of any kind was queued
 
     expect(article).toMatchObject({ savedUnpublished: true });

@@ -270,10 +270,12 @@ describe("orders", () => {
     const orderId = await makeOrder("PAID", 2); // 42.95 total
     await refused(admin.refundOrder(boss, orderId, { amountCents: 5000 }), "BAD_INPUT");
 
-    await admin.refundOrder(boss, orderId, { amountCents: 1000, reason: "Dented cap" });
+    await admin.refundOrder(boss, orderId, { amountCents: 1000, reason: "Dented cap", restock: true });
     expect((await admin.getOrder(boss, orderId)).paymentStatus).toBe("PARTIALLY_REFUNDED");
+    expect((await db.variant.findUniqueOrThrow({ where: { sku: "t-500" } })).stock).toBe(12);
     await refused(admin.refundOrder(boss, orderId, { amountCents: 3296 }), "BAD_INPUT");
 
+    // Security assessment 2026-12, H-05: a second refund cannot put the same two bottles back again.
     await admin.refundOrder(boss, orderId, { amountCents: 3295, restock: true });
     const order = await admin.getOrder(boss, orderId);
     expect([order.status, order.paymentStatus]).toEqual(["REFUNDED", "REFUNDED"]);

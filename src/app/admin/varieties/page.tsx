@@ -1,4 +1,5 @@
 import { Card, Field, Flash, Page, Submit, TextArea } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { listVarieties } from "@/server/provenance";
 import { saveVariety } from "../actions";
@@ -7,7 +8,7 @@ export const metadata = { title: "Olive varieties" };
 
 export default async function VarietiesPage({ searchParams }: PageProps<"/admin/varieties">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [varieties, params] = await Promise.all([listVarieties(ctx), searchParams]);
 
   const form = (variety: (typeof varieties)[number] | null) => (

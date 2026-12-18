@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { SelectAll } from "@/components/admin/SelectAll";
 import { Badge, Card, Flash, LinkButton, Page, Stat, Submit, Table, cellLink, dateTime, money } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { fulfilmentBoard } from "@/server/fulfilment";
 import { shipmentWatchlist } from "@/server/tracking";
@@ -16,7 +17,7 @@ const kilos = (grams: number) => `${(grams / 1000).toLocaleString("en-GB", { max
 
 export default async function FulfilmentPage({ searchParams }: PageProps<"/admin/fulfilment">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [board, watch, params] = await Promise.all([fulfilmentBoard(ctx), shipmentWatchlist(ctx), searchParams]);
   const mayTest = can(ctx.admin.role, "ADMINISTRATOR", "integrations");
   const connected = board.carriers.filter((carrier) => carrier.connected);

@@ -28,6 +28,8 @@ async function startCustomerSession(ctx: Ctx, customer: Customer) {
   });
   setCookie(ctx, COOKIE.session, token, TTL.session);
   ctx.customer = customer;
+  // A chat started before signing in, perhaps by someone else at this computer, is not carried into the account.
+  if (ctx.cookies[COOKIE.chat]) clearCookie(ctx, COOKIE.chat);
 
   // A cart filled before signing in follows the customer.
   const cartToken = ctx.cookies[COOKIE.cart];
@@ -79,6 +81,8 @@ export async function logout(ctx: Ctx): Promise<void> {
   const token = ctx.cookies[COOKIE.session];
   if (token) await ctx.db.customerSession.deleteMany({ where: { tokenHash: hashToken(token) } });
   clearCookie(ctx, COOKIE.session);
+  // The assistant's browser key goes too, so the next person here starts a new chat (security assessment 2026-12, H-06).
+  clearCookie(ctx, COOKIE.chat);
   ctx.customer = null;
 }
 
@@ -121,6 +125,8 @@ export async function deleteOwnAccount(ctx: Ctx, currentPassword: string): Promi
   await eraseCustomerData(ctx.db, customer.id);
   await ctx.db.auditLog.create({ data: { actorType: "customer", actorId: customer.id, action: "customer.self_erase", entity: "Customer", entityId: customer.id, ip: ctx.ip } });
   clearCookie(ctx, COOKIE.session);
+  // The assistant's browser key goes too, so the next person here starts a new chat (security assessment 2026-12, H-06).
+  clearCookie(ctx, COOKIE.chat);
   ctx.customer = null;
 }
 

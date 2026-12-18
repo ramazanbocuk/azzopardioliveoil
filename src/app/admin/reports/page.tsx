@@ -1,4 +1,5 @@
 import { Card, Field, Flash, LinkButton, Page, Select, Stat, Submit, Table, money as format } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { salesReport } from "@/server/backoffice";
 
@@ -6,7 +7,7 @@ export const metadata = { title: "Analytics & reports" };
 
 export default async function ReportsPage({ searchParams }: PageProps<"/admin/reports">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const params = await searchParams;
   const value = (key: string) => (typeof params[key] === "string" ? (params[key] as string) : undefined);
   const report = await salesReport(ctx, { from: value("from"), to: value("to"), currency: value("currency") });

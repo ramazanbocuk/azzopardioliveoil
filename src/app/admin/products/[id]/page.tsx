@@ -2,6 +2,7 @@ import { BASE_CURRENCY, CURRENCIES } from "@/i18n/currency";
 import { Card, Check, Field, Flash, LinkButton, Page, Select, Submit, TextArea, euros } from "@/components/admin/ui";
 import { getProduct } from "@/server/admin";
 import { PHOTOS_PER_PRODUCT, listProductPhotos } from "@/server/backoffice";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { getProductProfile } from "@/server/provenance";
 import { adjustStock, deletePhoto, deleteProduct, saveProduct, saveProductProfile, saveVariant, uploadPhoto } from "../../actions";
@@ -10,7 +11,7 @@ export const metadata = { title: "Product" };
 
 export default async function ProductPage({ params, searchParams }: PageProps<"/admin/products/[id]">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [{ id }, flash, categories] = await Promise.all([params, searchParams, ctx.db.category.findMany({ orderBy: { position: "asc" } })]);
   const product = id === "new" ? null : await getProduct(ctx, id);
   const photos = product ? await listProductPhotos(ctx, product.id) : [];

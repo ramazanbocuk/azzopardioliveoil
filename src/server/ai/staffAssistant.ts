@@ -5,7 +5,7 @@ import type { Db } from "../db";
 import { AppError } from "../errors";
 import { ROLES } from "../permissions";
 import { enforce } from "../rateLimit";
-import { assistantState, warnIfBudgetSpent } from "./assistant";
+import { assistantState, holdBudget, releaseBudget, warnIfBudgetSpent } from "./assistant";
 import { converse } from "./engine";
 import { viewProposal } from "./proposals";
 import { getModelProvider, type ModelProvider } from "./provider";
@@ -86,7 +86,17 @@ export async function staffMessage(ctx: Ctx, input: { conversationId?: string | 
   const state = await staffAssistantState(ctx.db, now);
   const provider = options.provider ?? getModelProvider();
   if (!state.available || !provider) return { conversationId: input.conversationId ?? null, status: "unavailable", text: "", actions: noStaffActions() };
+  // The same hold on the monthly budget as the customer assistant (security assessment 2026-12, H-07).
+  const hold = await holdBudget(ctx.db, provider.model, STAFF_LIMITS.modelCallsPerTurn, now);
+  if (!hold) return { conversationId: input.conversationId ?? null, status: "unavailable", text: "", actions: noStaffActions() };
+  try {
+    return await staffTurn(ctx, admin, input, message, provider, now);
+  } finally {
+    await releaseBudget(ctx.db, hold);
+  }
+}
 
+async function staffTurn(ctx: Ctx, admin: NonNullable<Ctx["admin"]>, input: { conversationId?: string | null }, message: string, provider: ModelProvider, now: Date): Promise<StaffReply> {
   const conversation = (await findConversation(ctx, input.conversationId)) ?? (await ctx.db.aiConversation.create({ data: { channel: "staff", adminUserId: admin.id, locale: "en" } }));
   const userTurns = await ctx.db.aiMessage.count({ where: { conversationId: conversation.id, role: "user" } });
   if (userTurns >= STAFF_LIMITS.userTurns) return { conversationId: conversation.id, status: "limit", text: "", actions: noStaffActions() };

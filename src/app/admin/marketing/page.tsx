@@ -1,4 +1,5 @@
 import { Badge, Card, Flash, LinkButton, Page, Stat, Table, date, dateTime, money } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { marketingOverview } from "@/server/backoffice";
 
@@ -6,7 +7,7 @@ export const metadata = { title: "Marketing" };
 
 export default async function MarketingPage({ searchParams }: PageProps<"/admin/marketing">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [data, params] = await Promise.all([marketingOverview(ctx), searchParams]);
 
   return (

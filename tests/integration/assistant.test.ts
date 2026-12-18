@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { POST as assistantRoute } from "@/app/api/assistant/route";
 import { saveBatch } from "@/server/admin";
+import { logout } from "@/server/auth";
 import { LIMITS, customerAssistantState, customerMessage, purgeOldConversations, rateConversation } from "@/server/ai/assistant";
 import { CUSTOMER_INSTRUCTIONS } from "@/server/ai/prompt";
 import { AssistantUnavailable, costMicros, setModelProvider, type ContentBlock, type ModelProvider, type ModelRequest, type ModelTurn } from "@/server/ai/provider";
@@ -8,8 +9,8 @@ import { assistantOverview, getConversation, listSupportRequests, saveArticle, s
 import type { Ctx } from "@/server/context";
 import { processJobs } from "@/server/jobs";
 import { eraseCustomerData, exportCustomerData } from "@/server/privacy";
-import { addBatchDocument, addLabResult, setDocumentVerified, setLabResultVerified } from "@/server/provenance";
-import { BILL, createAdmin, db, resetDb, seedCatalog } from "../helpers";
+import { addBatchDocument, addLabResult, setLabResultVerified } from "@/server/provenance";
+import { BILL, createAdmin, db, makePdf, resetDb, seedCatalog, verifyWithCopy } from "../helpers";
 
 /**
  * The model is replaced by a script. These tests prove what the application
@@ -21,6 +22,8 @@ import { BILL, createAdmin, db, resetDb, seedCatalog } from "../helpers";
 const USAGE = { inputTokens: 1000, outputTokens: 100, cacheReadTokens: 0, cacheWriteTokens: 0 };
 const say = (text: string): ModelTurn => ({ content: [{ type: "text", text, citations: null }] as ContentBlock[], stopReason: "end_turn", model: "claude-opus-5-5", usage: USAGE });
 const use = (...calls: [name: string, input: object][]): ModelTurn => ({ content: calls.map(([name, input], index) => ({ type: "tool_use", id: `toolu_${name}_${index}_${Math.random().toString(36).slice(2, 8)}`, name, input })) as ContentBlock[], stopReason: "tool_use", model: "claude-opus-5-5", usage: USAGE });
+
+const toolTurn = use; // the same, under a name the React lint rules do not mistake for a hook
 
 /** A provider that plays the given turns in order and remembers every request it was sent. */
 function script(...turns: (ModelTurn | Error)[]) {
@@ -46,6 +49,12 @@ function script(...turns: (ModelTurn | Error)[]) {
 }
 
 const guest = (locale: Ctx["locale"] = "en", ip = `10.2.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`): Ctx => ({ db, ip, userAgent: "test", cookies: {}, setCookies: [], customer: null, admin: null, locale });
+/** Signs a customer out the way the shop does, and returns the request that did it. */
+async function logoutCtx(customer: NonNullable<Ctx["customer"]>): Promise<Ctx> {
+  const ctx: Ctx = { ...guest(), cookies: { azz_chat: "the-same-browser" }, customer };
+  await logout(ctx);
+  return ctx;
+}
 async function staff(role: "ADMINISTRATOR" | "MANAGER" | "STAFF"): Promise<Ctx> {
   const { email } = await createAdmin(role);
   return { db, ip: "10.9.9.9", userAgent: null, cookies: {}, setCookies: [], customer: null, admin: await db.adminUser.findUniqueOrThrow({ where: { email } }) };
@@ -74,8 +83,9 @@ describe("whether the assistant answers at all", () => {
     await db.setting.update({ where: { key: "assistant" }, data: { value: { customerEnabled: true, monthlyBudgetCents: 0 } } });
     expect((await customerAssistantState(db)).reason).toBe("no_budget");
 
-    // A budget of one cent: the first answer costs more than that, so it is also the last.
-    await switchOn(1);
+    // A budget of one dollar, just enough to start a reply; the first answer costs more than that, so it is also the last.
+    script({ ...say("Hello!"), usage: { ...USAGE, outputTokens: 50_000 } });
+    await switchOn(100);
     expect(await customerMessage(guest(), { message: "Hello" })).toMatchObject({ status: "ok", text: "Hello!" });
     expect(await customerAssistantState(db)).toMatchObject({ available: false, reason: "budget_spent" });
     expect(await customerMessage(guest(), { message: "Are you there?" })).toMatchObject({ status: "unavailable" });
@@ -103,8 +113,8 @@ describe("laboratory values (acceptance test 3)", () => {
   it("gives the model the verified values of the right product and lot, and tells it to say so when there are none", async () => {
     const [manager, worker] = [await staff("MANAGER"), await staff("STAFF")];
     const batch = await saveBatch(manager, null, { lotNumber: "AZ-0007", productId, harvestYear: "2026", isPublished: true });
-    const documentId = await addBatchDocument(worker, batch.id, { data: new TextEncoder().encode("%PDF-1.7\n%%EOF\n"), title: "Analysis report", kind: "ANALYSIS" });
-    await setDocumentVerified(manager, documentId, true);
+    const documentId = await addBatchDocument(worker, batch.id, { data: await makePdf(), title: "Analysis report", kind: "ANALYSIS" });
+    await verifyWithCopy(manager, documentId);
     await setLabResultVerified(manager, await addLabResult(worker, batch.id, { measure: "polyphenols", value: "612", method: "HPLC (IOC)", laboratory: "Example Lab", testedAt: "2026-03-02", documentId }), true);
     await addLabResult(worker, batch.id, { measure: "free_acidity", value: "0.21", laboratory: "Example Lab", testedAt: "2026-03-02", documentId }); // entered, NOT verified
 
@@ -302,6 +312,23 @@ describe("orders", () => {
     expect(guestView).toMatchObject({ signedIn: false, account: "/en/account", tracking: "/en/order-tracking" });
     expect(JSON.stringify(guestView)).not.toContain("3232000111"); // no tracking number, no order data
   });
+
+  // Security assessment 2026-12, H-06: after a customer signs out, the next person at the same computer read their chat.
+  it("does not reopen a signed-in customer's chat for the browser alone once they sign out", async () => {
+    const mine = await customerWithOrder("greta@example.com");
+    const browser = { azz_chat: "the-same-browser" };
+    script(use(["get_my_orders", { orderNumber: null }]), say("Your parcel is on its way."));
+    const first = await customerMessage({ ...guest(), cookies: { ...browser }, customer: mine.customer }, { message: "Where is my order?" });
+
+    const signedOut = await logoutCtx(mine.customer);
+    expect(signedOut.setCookies.some((cookie) => cookie.startsWith("azz_chat=;") && cookie.includes("Max-Age=0"))).toBe(true);
+
+    const next: Ctx = { ...guest(), cookies: { ...browser } }; // the cookie survived, as it would if the browser kept it
+    script(say("Hello, how can I help?"));
+    const reply = await customerMessage(next, { conversationId: first.conversationId, message: "What did I order?" });
+    expect(reply.conversationId).not.toBe(first.conversationId);
+    await refused(rateConversation(next, first.conversationId!, false), "NOT_FOUND");
+  });
 });
 
 describe("passing a question to a person", () => {
@@ -404,5 +431,52 @@ describe("the endpoint and the staff overview", () => {
     expect(overview.tools).toHaveLength(8);
     expect(overview.toolUsage).toEqual([{ name: "search_products", ok: 1, failed: 0 }]);
     await refused(assistantOverview({ ...(await staff("STAFF")), admin: null }), "UNAUTHENTICATED");
+  });
+});
+
+// Security assessment 2026-12, H-07: replies started at the same moment each passed the budget check.
+describe("the monthly budget under load", () => {
+  it("sets money aside for each reply in progress, so replies at the same moment cannot all pass", async () => {
+    await switchOn(150); // room for one reply's worst case (about 96 cents), not two
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    setModelProvider({ name: "slow", model: "claude-opus-5-5", async complete() { await gate; return say("Hello!"); } });
+    const first = customerMessage(guest(), { message: "Hello" });
+    await new Promise((resolve) => setTimeout(resolve, 50)); // the first reply is now waiting on the model, with its money set aside
+    expect(await customerMessage(guest(), { message: "Hello too" })).toMatchObject({ status: "unavailable" });
+    release();
+    expect(await first).toMatchObject({ status: "ok" });
+    expect(await db.aiBudgetHold.count()).toBe(0); // released when the reply ended
+  });
+
+  it("stops every visitor together once the shop-wide hourly limit is reached", async () => {
+    await db.$executeRaw`INSERT INTO "RateLimit" ("key", "count", "windowStart") VALUES ('assistant:shop-wide', ${LIMITS.shopWide.count}, now())`;
+    await refused(customerMessage(guest(), { message: "Hello" }), "RATE_LIMITED");
+  });
+});
+
+// Security assessment 2026-12, H-24: anyone could name another customer's order and give their own address.
+describe("a help request about someone else's order", () => {
+  it("records that the email is not the order's, warns the shop, and limits requests per visitor", async () => {
+    const variant = await db.variant.findUniqueOrThrow({ where: { sku: "t-500" } });
+    await db.order.create({ data: { ...BILL, number: "AZZ-1042", email: "owner-of-order@example.com", shipFirstName: "A", shipLastName: "B", shipLine1: "Street 1", shipPostalCode: "1000", shipCity: "Brussels", shipCountryCode: "BE", subtotalCents: 1800, shippingCents: 0, totalCents: 1800, shippingRateName: "Standard", weightGrams: 750, items: { create: [{ variantId: variant.id, sku: "t-500", productName: "Test Oil", variantLabel: "500 ml", unitPriceCents: 1800, quantity: 1, lineTotalCents: 1800 }] } } });
+    const ask = (ctx: Ctx, email: string) => {
+      script(toolTurn(["request_human_help", { subject: "Where is my order", summary: "The customer asks where order AZZ-1042 is and wants the address checked.", email, name: null, orderNumber: "#azz-1042", urgent: false }]), say("Passed on."));
+      return customerMessage(ctx, { message: "Where is AZZ-1042?" });
+    };
+    const visitor = guest();
+    await ask(visitor, "stranger@example.com");
+    expect(await db.supportRequest.findFirstOrThrow()).toMatchObject({ orderNumber: "AZZ-1042", orderEmailMatches: false });
+
+    await db.setting.create({ data: { key: "notifications", value: { emailRecipient: "owner@test.local" } } });
+    const sent: { text: string }[] = [];
+    await processJobs(db, { env: { RESEND_API_KEY: "re_test_placeholder", EMAIL_FROM: "shop@test.local" }, transport: async (_url, init) => (sent.push(JSON.parse(init.body)), { ok: true, status: 200, text: async () => "" }) });
+    expect(sent[0].text).toContain("placed with a different email address");
+
+    await ask({ ...guest(), ip: visitor.ip }, "owner-of-order@example.com");
+    expect((await db.supportRequest.findMany({ orderBy: { sequence: "asc" } })).map((row) => row.orderEmailMatches)).toEqual([false, true]);
+    await ask({ ...guest(), ip: visitor.ip }, "third@example.com");
+    await ask({ ...guest(), ip: visitor.ip }, "fourth@example.com"); // the fourth from one address in an hour is refused
+    expect(await db.supportRequest.count()).toBe(3);
   });
 });

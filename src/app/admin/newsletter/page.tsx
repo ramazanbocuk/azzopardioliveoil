@@ -1,12 +1,12 @@
 import { Badge, Card, LinkButton, Page, Table, dateTime } from "@/components/admin/ui";
-import { requireAdmin } from "@/server/auth";
+import { mustEnrol, requireAdmin } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 
 export const metadata = { title: "Newsletter" };
 
 export default async function NewsletterPage() {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   requireAdmin(ctx, "VIEW", "marketing");
   const subscribers = await ctx.db.newsletterSubscriber.findMany({ orderBy: { createdAt: "desc" }, take: 500 });
   const confirmed = subscribers.filter((s) => s.status === "SUBSCRIBED").length;

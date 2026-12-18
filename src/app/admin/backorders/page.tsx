@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Card, Flash, Page, Stat, Table, cellLink, date } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { listBackorders } from "@/server/stock";
 
@@ -7,7 +8,7 @@ export const metadata = { title: "Backorders" };
 
 export default async function BackordersPage({ searchParams }: PageProps<"/admin/backorders">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [data, params] = await Promise.all([listBackorders(ctx), searchParams]);
   const orders = new Set(data.lines.map((line) => line.orderId)).size;
 

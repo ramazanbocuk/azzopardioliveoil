@@ -70,7 +70,7 @@ export const PROPOSAL_KINDS = {
       return [
         `Refund ${euros(params.amountCents)} on order ${order.number} to ${order.email}, through the payment provider.`,
         `Paid ${euros(payment.amountCents)}; already refunded ${euros(already)}; ${euros(refundable - params.amountCents)} would remain refundable.`,
-        params.restock ? "The order's units are put back into stock." : "Stock is not changed.",
+        params.restock ? "The order's units that have not been put back already go back into stock." : "Stock is not changed.",
         params.reason ? `Reason: ${params.reason}` : "No reason given.",
         "The customer is emailed. A refund cannot be taken back.",
       ].join(" ");

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge, Card, Field, Flash, LinkButton, Page, Select, Submit, Table, cellLink, date, money } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { SEGMENTS, customerDirectory } from "@/server/backoffice";
 
@@ -7,7 +8,7 @@ export const metadata = { title: "Customers" };
 
 export default async function CustomersPage({ searchParams }: PageProps<"/admin/customers">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const params = await searchParams;
   const value = (key: string) => (typeof params[key] === "string" ? (params[key] as string) : "");
   const directory = await customerDirectory(ctx, { q: value("q"), segment: value("segment"), tag: value("tag") });

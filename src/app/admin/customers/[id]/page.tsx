@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Badge, Card, Field, Flash, LinkButton, Page, Stat, Submit, Table, TextArea, cellLink, date, dateTime, money } from "@/components/admin/ui";
 import { customerProfile } from "@/server/backoffice";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { addCustomerNote, eraseCustomer, setCustomerTags } from "../../actions";
 
@@ -8,7 +9,7 @@ export const metadata = { title: "Customer" };
 
 export default async function CustomerPage({ params, searchParams }: PageProps<"/admin/customers/[id]">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [{ id }, flash] = await Promise.all([params, searchParams]);
   const { customer, notes, metrics } = await customerProfile(ctx, id);
 

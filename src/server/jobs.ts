@@ -160,7 +160,7 @@ const handlers: Record<string, Handler> = {
     const id = (job.payload as { supportRequestId?: string }).supportRequestId;
     const request = id ? await db.supportRequest.findUnique({ where: { id } }) : null;
     if (!request) throw new Skip("The support request no longer exists.");
-    const lines = [`From ${request.name ?? "a customer"} <${request.email}>${request.orderNumber ? `, about order ${request.orderNumber}` : ""}.`, request.body, "The customer was told the team will reply by email. Reply to them directly, then mark the request answered."];
+    const lines = [`From ${request.name ?? "a customer"} <${request.email}>${request.orderNumber ? `, about order ${request.orderNumber}` : ""}.`, request.body, ...(request.orderEmailMatches === false ? [`Careful: order ${request.orderNumber} was placed with a different email address. Do not send this person that order's details, address or tracking.`] : []), "The customer was told the team will reply by email. Reply to them directly, then mark the request answered."];
     await sendEmail(staffAlertEmail(to, { subject: `${request.urgent ? "Urgent: " : ""}${request.subject}`, heading: request.urgent ? "A customer needs help urgently" : "A customer asked for a person", lines, path: "/admin/support" }), job.dedupeKey, env, transport);
   },
 

@@ -3,7 +3,7 @@ import { assistantState } from "./ai/assistant";
 import { requireAdmin, twoFactorRequired, twoFactorSwitchedOff } from "./auth";
 import type { Ctx } from "./context";
 import type { Db } from "./db";
-import { appEnvironment, type AppEnvironment } from "./environment";
+import { adminHostProblem, appEnvironment, type AppEnvironment } from "./environment";
 import { AppError } from "./errors";
 import { carrierStates } from "./shipping/registry";
 
@@ -172,6 +172,9 @@ export async function systemChecks(db: Db, env: Env = process.env, now = new Dat
   if (!address) add("address", "Site address", "failing", "APP_URL is not set: links in emails and the sitemap have no address.");
   else if (live && !address.startsWith("https://")) add("address", "Site address", "failing", "APP_URL does not start with https://.");
   else add("address", "Site address", "ok", environment === "staging" ? "Set. Staging tells search engines not to index it." : "Set.");
+  const adminHost = adminHostProblem(env);
+  if (adminHost) add("admin-host", "Admin panel address", live ? "failing" : environment === "staging" ? "warning" : "ok", environment === "development" ? "Not needed on a development computer." : adminHost);
+  else add("admin-host", "Admin panel address", "ok", `The admin panel has its own address (${env.ADMIN_HOST?.trim()}) and is not reachable on the shop's.`);
   if (!env.APP_SECRET || env.APP_SECRET.length < 32) add("secret", "Signing secret", live ? "failing" : "warning", "APP_SECRET is missing or too short: password-reset links, newsletter links and two-factor keys cannot be protected.");
 
   // Assistants: off is a choice, not a fault; a spent budget is worth knowing.

@@ -1,6 +1,6 @@
 import { CURRENCIES } from "@/i18n/currency";
 import { Card, Check, Field, Flash, Page, Select, Submit, Table, euros } from "@/components/admin/ui";
-import { requireAdmin } from "@/server/auth";
+import { mustEnrol, requireAdmin } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { deleteRate, deleteTax, saveRate, saveTax, saveZone } from "../actions";
 
@@ -8,7 +8,7 @@ export const metadata = { title: "Shipping & VAT" };
 
 export default async function ShippingPage({ searchParams }: PageProps<"/admin/shipping">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   requireAdmin(ctx, "VIEW", "shipping");
   const [zones, taxes, params] = await Promise.all([
     ctx.db.shippingZone.findMany({ orderBy: { name: "asc" }, include: { rates: { orderBy: { position: "asc" } } } }),

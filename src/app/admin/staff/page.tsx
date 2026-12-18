@@ -1,5 +1,5 @@
 import { Badge, Card, Field, Flash, Page, Select, Submit, Table, dateTime } from "@/components/admin/ui";
-import { requireAdmin } from "@/server/auth";
+import { mustEnrol, requireAdmin } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { AREAS, ROLES, ROLE_ORDER, levelOf } from "@/server/permissions";
 import { createStaff, setStaffActive, setStaffRole } from "../actions";
@@ -10,7 +10,7 @@ export const metadata = { title: "Staff" };
 
 export default async function StaffPage({ searchParams }: PageProps<"/admin/staff">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   requireAdmin(ctx, "VIEW", "staff");
   const [users, params] = await Promise.all([ctx.db.adminUser.findMany({ orderBy: { createdAt: "asc" } }), searchParams]);
 

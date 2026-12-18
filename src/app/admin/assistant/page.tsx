@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge, Card, Check, Field, Flash, Page, Stat, Submit, Table, TextArea, cellLink, dateTime } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { assistantOverview } from "@/server/assistantAdmin";
 import { can } from "@/server/permissions";
@@ -11,7 +12,7 @@ const dollars = (micros: number) => `$${(micros / 1_000_000).toFixed(2)}`;
 
 export default async function AssistantPage({ searchParams }: PageProps<"/admin/assistant">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [data, params] = await Promise.all([assistantOverview(ctx), searchParams]);
   const mayChange = can(ctx.admin.role, "ADMINISTRATOR", "assistant");
   const rated = data.month.helpful + data.month.notHelpful;

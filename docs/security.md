@@ -25,6 +25,16 @@ What is in place, how it is checked, and what is knowingly missing. This is a de
 | GDPR | Customer can download their data and delete their account; administrators can erase on request; newsletter is double opt-in; only strictly necessary cookies | Integration tests |
 | Dependencies | `npm audit --omit=dev` reports 0 known vulnerabilities (12 Nov 2026) | Manual |
 
+| Admin pages | Every admin page checks the session, the second factor and its own area before it reads anything. The layout's sign-in screen is not a protection: Next.js renders a page alongside its layout, so a page that relied on the layout put its data in the HTML anyway | `tests/unit/adminPages.test.ts` fails if a page leaves the check out |
+| What customers see of a lot | A lot of a hidden or deleted product is answered as if it did not exist, everywhere (`publicBatch` in `src/server/provenance.ts`) | `tests/integration/provenance.test.ts` |
+| Laboratory documents | Customers never get the uploaded original. A manager uploads a separate customer copy with every producer, grove, mill and sample-submitter name blacked out; it is rebuilt from its pages alone (no author, title or earlier revisions), and verifying it needs a ticked confirmation that every page was checked. A title naming a producer, supplier, grove or mill is refused | `tests/integration/provenance.test.ts` |
+| Product photos | Re-encoded on upload, so GPS position, camera owner and other metadata never reach a visitor. `npm run photos:clean` cleans photos uploaded before this, under new addresses | `tests/integration/provenance.test.ts`, `backoffice.test.ts` |
+| Guest order lookup | Limited per IP address, per email and per order number; the answer leaves out the street, postcode and town | `tests/integration/storefront.test.ts` |
+| Refunds and stock | A unit can go back into stock once only, whatever number of refunds follows. Stock added through the admin API goes to waiting backorders first, as in the panel | `adminServices.test.ts`, `fulfilmentEngine.test.ts` |
+| Assistants | A chat that belongs to an account is never reopened by the browser alone; signing out forgets it in the browser. Each reply sets money aside before it starts, under a lock, so replies at the same moment cannot all pass the budget; a shop-wide hourly limit applies as well as the per-visitor one. A help request records whether the email given is the order's, and warns staff when it is not | `tests/integration/assistant.test.ts` |
+
+An assessment by a team of security reviewers was made in December 2026. Its report and proofs are private and kept out of the repository; the P0 findings it raised are fixed as listed above, except the payment page, which waits for a run in Stripe's test mode.
+
 A review of the whole application was done on 2026-11-19; its checklist and results are in `production-readiness.md`. It was not an independent test.
 
 ## Known gaps
@@ -38,7 +48,8 @@ A review of the whole application was done on 2026-11-19; its checklist and resu
 7. **Secrets live in environment variables**; there is no rotation procedure yet (Phase 9).
 8. **Backups, monitoring and alerting** do not exist yet (Phase 9).
 9. **No independent penetration test, load test or legal review** has been done.
-10. **Order link tokens appear in the address bar.** They are scoped to one order and protected by a no-referrer policy, but can remain in browser history.
+10. **The admin panel needs its own address on the live shop.** Without `ADMIN_HOST` the panel shares the shop's address; Admin → System status shows this as failing on a production server.
+11. **Order link tokens appear in the address bar.** They are scoped to one order and protected by a no-referrer policy, but can remain in browser history.
 
 ## Reporting
 

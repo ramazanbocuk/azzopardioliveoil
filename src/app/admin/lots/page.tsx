@@ -1,4 +1,5 @@
 import { Badge, Card, Check, Field, Flash, LinkButton, Page, Select, Submit, TextArea, isoDay } from "@/components/admin/ui";
+import { mustEnrol, requireAdmin } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { saveBatch } from "../actions";
 
@@ -6,7 +7,8 @@ export const metadata = { title: "Lots" };
 
 export default async function LotsPage({ searchParams }: PageProps<"/admin/lots">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
+  requireAdmin(ctx, "VIEW", "traceability");
   const [batches, products, params] = await Promise.all([
     ctx.db.batch.findMany({ orderBy: { createdAt: "desc" }, include: { product: true, documents: { select: { id: true } }, labResults: { select: { verifiedAt: true } } } }),
     ctx.db.product.findMany({ where: { deletedAt: null }, orderBy: { name: "asc" } }),

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge, Card, Field, Flash, LinkButton, Page, Select, Stat, Submit, Table, cellLink, dateTime, money } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { listPayments } from "@/server/backoffice";
 import { DISPUTE_LABEL } from "@/server/paymentSync";
@@ -10,7 +11,7 @@ const STATES = { UNPAID: "Not completed", PROCESSING: "Processing", PAID: "Paid"
 
 export default async function PaymentsPage({ searchParams }: PageProps<"/admin/payments">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const params = await searchParams;
   const value = (key: string) => (typeof params[key] === "string" ? (params[key] as string) : "");
   const result = await listPayments(ctx, { status: value("status"), from: value("from"), to: value("to"), page: Number(params.page) || 1, currency: value("currency") });

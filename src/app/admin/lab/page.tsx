@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge, Card, Flash, Page, Stat, Table, cellLink } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { intelligenceOverview } from "@/server/provenance";
 
@@ -7,7 +8,7 @@ export const metadata = { title: "Laboratory results" };
 
 export default async function LabPage({ searchParams }: PageProps<"/admin/lab">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [data, params] = await Promise.all([intelligenceOverview(ctx), searchParams]);
 
   return (

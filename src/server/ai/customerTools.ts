@@ -6,6 +6,7 @@ import { listOrdersForCustomer, shippingOptions } from "../checkout";
 import type { Ctx } from "../context";
 import { AppError } from "../errors";
 import { currencyOf, marketFor } from "../markets";
+import { hit } from "../rateLimit";
 import { openBackorder, outstanding } from "../stock";
 import type { ToolSpec } from "./provider";
 
@@ -325,8 +326,15 @@ const requestHumanHelp: Tool = {
       actions.handover = { reference: supportReference(already.sequence) };
       return { result: { reference: supportReference(already.sequence), note: "This conversation has already been passed to the team under this reference. Tell the customer it is in hand; do not create another." } };
     }
+    // Each request emails the shop, so one visitor cannot flood it (security assessment 2026-12, H-24).
+    const sent = await hit(ctx.db, `support-request:ip:${ctx.ip}`, 3, 3600);
+    if (sent > 3) return refusal("Too many requests have been passed to the team from here in the last hour. Ask the customer to write to the shop's contact address instead.");
+    // Anyone can name an order and give an address. Record whether they belong together, so staff do not send one person's order details to another.
+    const orderNumber = data.orderNumber?.trim().toUpperCase().replace(/^#/, "") || null;
+    const named = orderNumber ? await ctx.db.order.findUnique({ where: { number: orderNumber }, select: { email: true } }) : null;
+    const orderEmailMatches = named ? named.email === email : null;
     const request = await ctx.db.$transaction(async (tx) => {
-      const created = await tx.supportRequest.create({ data: { conversationId, customerId: ctx.customer?.id ?? null, email, name: data.name ?? (ctx.customer ? `${ctx.customer.firstName} ${ctx.customer.lastName}` : null), subject: data.subject, body: data.summary, orderNumber: data.orderNumber?.toUpperCase() ?? null, locale: locale(ctx), source: "assistant", urgent: data.urgent } });
+      const created = await tx.supportRequest.create({ data: { conversationId, customerId: ctx.customer?.id ?? null, email, name: data.name ?? (ctx.customer ? `${ctx.customer.firstName} ${ctx.customer.lastName}` : null), subject: data.subject, body: data.summary, orderNumber, orderEmailMatches, locale: locale(ctx), source: "assistant", urgent: data.urgent } });
       await tx.aiConversation.update({ where: { id: conversationId }, data: { status: "HANDED_OVER" } });
       await tx.outboxJob.createMany({ data: [{ kind: "notify.owner.support", dedupeKey: `notify.owner.support:${created.id}`, payload: { supportRequestId: created.id } }], skipDuplicates: true });
       return created;

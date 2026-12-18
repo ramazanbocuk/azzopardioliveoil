@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Card, Field, Flash, LinkButton, Page, Select, Stat, Submit, Table, cellLink, date, money as format } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { vatReport } from "@/server/backoffice";
 
@@ -9,7 +10,7 @@ const rate = (bps: number | null) => (bps === null ? "no rate set" : `${(bps / 1
 
 export default async function AccountingPage({ searchParams }: PageProps<"/admin/accounting">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const params = await searchParams;
   const value = (key: string) => (typeof params[key] === "string" ? (params[key] as string) : undefined);
   const report = await vatReport(ctx, { from: value("from"), to: value("to"), currency: value("currency") });

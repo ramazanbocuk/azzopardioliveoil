@@ -43,6 +43,26 @@ export function adminHostRule(host: string | null, pathname: string, adminHost: 
 
 
 /**
+ * Why the admin panel is not on a host of its own, or null when it is. On the
+ * shop's own address, any weakness in a shop page (a script someone manages to
+ * slip into a review, a product text, a dependency) runs next to the staff
+ * session; on a separate host the browser keeps the two apart (security
+ * assessment 2026-12, N-OPS-1).
+ */
+export function adminHostProblem(env: Env = process.env): string | null {
+  const adminHost = env.ADMIN_HOST?.trim().toLowerCase().split(":")[0];
+  if (!adminHost) return "ADMIN_HOST is not set, so the admin panel shares the shop's address. Give it an address of its own, such as admin.example.com, pointing at this same site.";
+  let shopHost = "";
+  try {
+    shopHost = env.APP_URL ? new URL(env.APP_URL).hostname.toLowerCase() : "";
+  } catch {
+    shopHost = "";
+  }
+  if (shopHost && shopHost === adminHost) return "ADMIN_HOST is the same as the shop's address (APP_URL), so the admin panel still shares it. Use a separate address, such as admin.example.com.";
+  return null;
+}
+
+/**
  * Which database address the running site uses, and how many connections
  * each server process may hold.
  *

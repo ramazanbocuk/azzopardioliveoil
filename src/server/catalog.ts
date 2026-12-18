@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import type { Db } from "./db";
 import { AppError, parse } from "./errors";
+import { publicBatch } from "./provenance";
 import { enforce } from "./rateLimit";
 
 const listInput = z.object({
@@ -60,14 +61,14 @@ export function listCategories(db: Db) {
   return db.category.findMany({ where: { isVisible: true }, orderBy: { position: "asc" } });
 }
 
-/** Public lot lookup. Only published batches, and only verified documents. */
+/** Public lot lookup. Only published batches of products on sale, and only verified documents. */
 export async function lookupLot(db: Db, ip: string, lotNumber: string) {
   await enforce(db, `lot:ip:${ip}`, 30, 300);
   const lot = lotNumber.trim().toUpperCase();
   if (!/^[A-Z0-9-]{3,32}$/.test(lot)) throw new AppError("BAD_INPUT", "That does not look like a lot number.", "lotNumber");
   return db.batch.findFirst({
-    where: { lotNumber: lot, isPublished: true },
+    where: { lotNumber: lot, ...publicBatch },
     // The file itself is served from /media/certificate; it is never loaded just to list its title.
-    include: { product: true, documents: { where: { verifiedAt: { not: null } }, orderBy: { createdAt: "asc" }, omit: { data: true } } },
+    include: { product: true, documents: { where: { verifiedAt: { not: null } }, orderBy: { createdAt: "asc" }, omit: { data: true, publicData: true } } },
   });
 }

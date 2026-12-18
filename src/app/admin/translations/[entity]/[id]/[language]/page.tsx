@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { Card, Field, Flash, LinkButton, Page, Submit, Table, TextArea, dateTime } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { AppError } from "@/server/errors";
 import { can } from "@/server/permissions";
@@ -12,7 +13,7 @@ const ACTION: Record<string, string> = { draft: "Draft saved", publish: "Publish
 
 export default async function TranslationPage({ params, searchParams }: PageProps<"/admin/translations/[entity]/[id]/[language]">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [{ entity, id, language }, flash] = await Promise.all([params, searchParams]);
   const data = await getTranslation(ctx, entity, id, language).catch((error) => {
     if (error instanceof AppError && (error.code === "NOT_FOUND" || error.code === "BAD_INPUT")) notFound();

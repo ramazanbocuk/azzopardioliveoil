@@ -1,4 +1,5 @@
 import { Badge, Card, Check, Field, Flash, Page, Select, Submit, TextArea } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { listArticles } from "@/server/assistantAdmin";
 import { can } from "@/server/permissions";
@@ -8,7 +9,7 @@ export const metadata = { title: "Knowledge base" };
 
 export default async function KnowledgePage({ searchParams }: PageProps<"/admin/knowledge">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [articles, params] = await Promise.all([listArticles(ctx), searchParams]);
   const mayEdit = can(ctx.admin.role, "MANAGER", "assistant");
   const published = articles.filter((article) => article.isPublished).length;

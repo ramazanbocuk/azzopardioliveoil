@@ -1,4 +1,5 @@
 import type { ApolloServer } from "@apollo/server";
+import { PDFDocument, StandardFonts } from "pdf-lib";
 import { handleGraphQL } from "@/graphql/server";
 import type { Ctx } from "@/server/context";
 import { hashPassword } from "@/server/crypto";
@@ -89,3 +90,20 @@ export const code = (result: { errors?: { extensions?: { code?: string } }[] }) 
 
 /** Billing address for orders created directly in tests. */
 export const BILL = { billFirstName: "Test", billLastName: "Customer", billLine1: "Teststraat 1", billPostalCode: "1000", billCity: "Brussels", billCountryCode: "BE" } as const;
+
+/** A real one-page PDF, with the given words on the page and in its metadata (author, title). */
+export async function makePdf(text = "Analysis report", metadata: { author?: string; title?: string } = {}) {
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([300, 200]);
+  page.drawText(text, { x: 20, y: 150, size: 12, font: await pdf.embedFont(StandardFonts.Helvetica) });
+  if (metadata.author) pdf.setAuthor(metadata.author);
+  if (metadata.title) pdf.setTitle(metadata.title);
+  return new Uint8Array(await pdf.save({ useObjectStreams: false }));
+}
+
+/** Uploads a customer copy of a document and verifies it, as a manager does in Admin → Lots. */
+export async function verifyWithCopy(manager: Ctx, documentId: string) {
+  const { addPublicCopy, setDocumentVerified } = await import("@/server/provenance");
+  await addPublicCopy(manager, documentId, await makePdf("Analysis report (customer copy)"));
+  return setDocumentVerified(manager, documentId, true, true);
+}

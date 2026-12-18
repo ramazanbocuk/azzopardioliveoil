@@ -17,6 +17,7 @@ const eslintConfig = defineConfig([
     "src/gql/**",
     "playwright-report/**",
     "test-results/**",
+    "security-private/**",
   ]),
 ]);
 

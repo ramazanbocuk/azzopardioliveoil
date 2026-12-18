@@ -1,4 +1,5 @@
 import { Card, Check, Field, Flash, LinkButton, Page, Select, Submit, TextArea } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { getPost } from "@/server/backoffice";
 import { deletePost, savePost } from "../../actions";
@@ -7,7 +8,7 @@ export const metadata = { title: "Article" };
 
 export default async function PostPage({ params, searchParams }: PageProps<"/admin/content/[id]">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [{ id }, flash] = await Promise.all([params, searchParams]);
   const post = id === "new" ? null : await getPost(ctx, id);
 

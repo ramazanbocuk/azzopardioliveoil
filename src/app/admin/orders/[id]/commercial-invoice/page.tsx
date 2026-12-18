@@ -1,6 +1,7 @@
 import { PrintButton } from "@/components/admin/PrintButton";
 import { date } from "@/components/admin/ui";
 import { documentSettings, getOrder } from "@/server/admin";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 
 export const metadata = { title: "Commercial invoice" };
@@ -16,7 +17,7 @@ const kilos = (grams: number) => `${(grams / 1000).toFixed(3)} kg`;
  */
 export default async function CommercialInvoicePage({ params }: PageProps<"/admin/orders/[id]/commercial-invoice">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [order, { store, shipping }] = await Promise.all([getOrder(ctx, (await params).id), documentSettings(ctx)]);
   const text = (source: Record<string, string | boolean | null>, key: string, label: string) => (typeof source[key] === "string" && source[key] ? String(source[key]) : `[${label} — set in Settings]`);
   const goods = order.subtotalCents || 1;

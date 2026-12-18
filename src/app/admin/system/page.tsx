@@ -1,4 +1,5 @@
 import { Badge, Card, Flash, LinkButton, Page, Stat, Submit, Table, dateTime } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { can } from "@/server/permissions";
 import { systemOverview, type CheckState } from "@/server/system";
@@ -13,7 +14,7 @@ const ENVIRONMENT = { production: "Live site", staging: "Staging (test copy)", d
 
 export default async function SystemPage({ searchParams }: PageProps<"/admin/system">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [data, params] = await Promise.all([systemOverview(ctx), searchParams]);
   const mayResolve = can(ctx.admin.role, "MANAGER", "integrations");
   const open = data.errors.filter((error) => !error.resolvedAt);

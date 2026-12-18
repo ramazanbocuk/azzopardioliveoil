@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge, Card, Field, Flash, LinkButton, Page, Select, Stat, Submit, cellLink, dateTime } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { SUPPORT_STATES, listSupportRequests } from "@/server/assistantAdmin";
 import { can } from "@/server/permissions";
@@ -11,7 +12,7 @@ const STATE_LABEL: Record<string, string> = { OPEN: "Waiting for a reply", ANSWE
 
 export default async function SupportPage({ searchParams }: PageProps<"/admin/support">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const params = await searchParams;
   const status = typeof params.status === "string" ? params.status : "";
   const data = await listSupportRequests(ctx, status);
@@ -46,6 +47,11 @@ export default async function SupportPage({ searchParams }: PageProps<"/admin/su
               {request.orderNumber ? ` · order ${request.orderNumber}` : ""}
             </span>
           </div>
+          {request.orderEmailMatches === false && (
+            <p className="text-small mt-3 border-l-2 border-red-700 pl-3 text-red-800">
+              Order {request.orderNumber} was placed with a different email address. Do not send this person that order&apos;s details, address or tracking: reply only to the address on the order, or ask them to write from it.
+            </p>
+          )}
           <p className="mt-4 whitespace-pre-wrap">{request.body}</p>
           <p className="text-small mt-3 text-stone-700">
             {request.conversationId && (

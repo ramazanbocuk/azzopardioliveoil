@@ -1,8 +1,10 @@
 import { z } from "zod";
+import type { Prisma } from "@/generated/prisma/client";
 import { requireAdmin } from "./auth";
 import type { Ctx } from "./context";
 import type { Db } from "./db";
 import { AppError, parse } from "./errors";
+import { rebuildPdf } from "./pdf";
 
 /**
  * Product intelligence: where an oil comes from, who made it, what it is
@@ -224,7 +226,26 @@ export const DOCUMENT_KIND_LABEL: Record<(typeof DOCUMENT_KINDS)[number], string
 /** True for a PDF, read from its first bytes. The file name and the browser's claim are not trusted. */
 export const isPdf = (data: Uint8Array) => data.length > 5 && String.fromCharCode(...data.slice(0, 5)) === "%PDF-";
 
-/** Stores a document for a batch. PDF only, up to 4 MB. It is not shown to customers until verified. */
+/**
+ * Names that must never reach a customer: producers, suppliers, and the grove
+ * and mill recorded on lots. Used to refuse a document title that contains one.
+ */
+async function secretNames(db: Db): Promise<string[]> {
+  const [producers, suppliers, batches] = await Promise.all([
+    db.producer.findMany({ select: { name: true } }),
+    db.supplier.findMany({ select: { name: true } }),
+    db.batch.findMany({ select: { grove: true, mill: true } }),
+  ]);
+  const names = [...producers.map((row) => row.name), ...suppliers.map((row) => row.name), ...batches.flatMap((row) => [row.grove, row.mill])];
+  return [...new Set(names.map((name) => name?.trim().toLowerCase() ?? "").filter((name) => name.length >= 3))];
+}
+
+async function refuseSecretTitle(db: Db, title: string) {
+  const lower = title.toLowerCase();
+  if ((await secretNames(db)).some((name) => lower.includes(name))) throw new AppError("BAD_INPUT", "The title names a producer, supplier, grove or mill, which customers must not see. Describe the document instead, such as “Analysis report, March 2026”.", "title");
+}
+
+/** Stores a document for a batch. PDF only, up to 4 MB. Staff only: customers get a separate, checked copy once it is verified. */
 export async function addBatchDocument(ctx: Ctx, batchId: string, file: { data: Uint8Array; title: string; kind: string }) {
   const admin = requireAdmin(ctx, "STAFF", "traceability");
   const kind = DOCUMENT_KINDS.find((value) => value === file.kind);
@@ -235,19 +256,49 @@ export async function addBatchDocument(ctx: Ctx, batchId: string, file: { data: 
   if (file.data.length > CERTIFICATE_MAX_BYTES) throw new AppError("BAD_INPUT", "That file is larger than 4 MB.");
   if (!isPdf(file.data)) throw new AppError("BAD_INPUT", "Upload the document as a PDF.");
   if (!(await ctx.db.batch.findUnique({ where: { id: batchId }, select: { id: true } }))) throw new AppError("NOT_FOUND", "Lot not found.");
+  await refuseSecretTitle(ctx.db, title);
   const created = await ctx.db.batchDocument.create({ data: { batchId, kind, title, url: "", data: new Uint8Array(file.data), mime: "application/pdf", bytes: file.data.length, uploadedById: admin.id } });
   await ctx.db.batchDocument.update({ where: { id: created.id }, data: { url: `/media/certificate/${created.id}` } });
   await audit(ctx, "batch.document.add", "Batch", batchId, { documentId: created.id, kind, bytes: file.data.length });
   return created.id;
 }
 
-/** Confirms a document is what its title says. Only then can customers open it. */
-export async function setDocumentVerified(ctx: Ctx, documentId: string, verified: boolean) {
+/**
+ * Stores the copy of a document that customers will get: the same report with
+ * every producer, grove, mill and sample-submitter name blacked out by staff.
+ * It is rebuilt without metadata, and any earlier verification is withdrawn,
+ * because the new copy has not been checked yet.
+ */
+export async function addPublicCopy(ctx: Ctx, documentId: string, data: Uint8Array) {
   const admin = requireAdmin(ctx, "MANAGER", "traceability");
-  const document = await ctx.db.batchDocument.update({ where: { id: documentId }, data: { verifiedAt: verified ? new Date() : null, verifiedById: verified ? admin.id : null } }).catch(() => null);
+  if (data.length === 0) throw new AppError("BAD_INPUT", "Choose the redacted PDF to upload.");
+  if (data.length > CERTIFICATE_MAX_BYTES) throw new AppError("BAD_INPUT", "That file is larger than 4 MB.");
+  if (!isPdf(data)) throw new AppError("BAD_INPUT", "Upload the customer copy as a PDF.");
+  const document = await ctx.db.batchDocument.findUnique({ where: { id: documentId }, select: { batchId: true } });
   if (!document) throw new AppError("NOT_FOUND", "Document not found.");
-  await audit(ctx, verified ? "batch.document.verify" : "batch.document.unverify", "Batch", document.batchId, { documentId });
+  const clean = await rebuildPdf(data);
+  await ctx.db.batchDocument.update({ where: { id: documentId }, data: { publicData: clean, publicBytes: clean.length, publicUploadedById: admin.id, publicUploadedAt: new Date(), verifiedAt: null, verifiedById: null } });
+  await audit(ctx, "batch.document.public_copy", "Batch", document.batchId, { documentId, bytes: clean.length });
   return document.batchId;
+}
+
+/**
+ * Confirms a document is genuine and that its customer copy names no producer,
+ * grove, mill or sample submitter. Only then can customers open that copy.
+ * Verifying needs the customer copy and the explicit confirmation; withdrawing does not.
+ */
+export async function setDocumentVerified(ctx: Ctx, documentId: string, verified: boolean, confirmedRedacted = false) {
+  const admin = requireAdmin(ctx, "MANAGER", "traceability");
+  const existing = await ctx.db.batchDocument.findUnique({ where: { id: documentId }, select: { batchId: true, title: true, publicBytes: true } });
+  if (!existing) throw new AppError("NOT_FOUND", "Document not found.");
+  if (verified) {
+    if (!existing.publicBytes) throw new AppError("BAD_INPUT", "Upload the customer copy first: the report with every producer, grove, mill and sample-submitter name removed.");
+    if (!confirmedRedacted) throw new AppError("BAD_INPUT", "Tick the box to confirm you checked every page of the customer copy.", "confirmedRedacted");
+    await refuseSecretTitle(ctx.db, existing.title);
+  }
+  await ctx.db.batchDocument.update({ where: { id: documentId }, data: { verifiedAt: verified ? new Date() : null, verifiedById: verified ? admin.id : null } });
+  await audit(ctx, verified ? "batch.document.verify" : "batch.document.unverify", "Batch", existing.batchId, { documentId, ...(verified ? { confirmedRedacted: true } : {}) });
+  return existing.batchId;
 }
 
 /** Removes a document. Results read from it stay, but lose their verification: their evidence is gone. */
@@ -260,13 +311,20 @@ export async function removeBatchDocument(ctx: Ctx, documentId: string) {
   return document.batchId;
 }
 
-/** The file itself, for staff (any document) or for the public (verified, on a published batch of a visible product). */
-export async function readDocument(db: Db, documentId: string, audience: "staff" | "public") {
+/**
+ * The file itself. Staff get the original or, with `public-copy`, the customer copy.
+ * The public get only the customer copy of a verified document, on a published lot of a product on sale.
+ */
+export async function readDocument(db: Db, documentId: string, audience: "staff" | "public-copy" | "public") {
+  if (audience === "staff") {
+    const document = await db.batchDocument.findFirst({ where: { id: documentId, data: { not: null } }, select: { data: true, mime: true, title: true } });
+    return document?.data && document.mime ? { data: document.data, mime: document.mime, title: document.title } : null;
+  }
   const document = await db.batchDocument.findFirst({
-    where: { id: documentId, data: { not: null }, ...(audience === "public" ? { NOT: { verifiedAt: null }, batch: { isPublished: true, product: { isVisible: true, deletedAt: null } } } : {}) },
-    select: { data: true, mime: true, title: true },
+    where: { id: documentId, publicData: { not: null }, ...(audience === "public" ? { NOT: { verifiedAt: null }, batch: publicBatch } : {}) },
+    select: { publicData: true, title: true },
   });
-  return document?.data && document.mime ? { data: document.data, mime: document.mime, title: document.title } : null;
+  return document?.publicData ? { data: document.publicData, mime: "application/pdf", title: document.title } : null;
 }
 
 // ───────────────────────────── Laboratory results ─────────────────────────────
@@ -346,7 +404,7 @@ export async function getBatchDetail(ctx: Ctx, batchId: string) {
     include: {
       product: { select: { id: true, name: true, slug: true } },
       producer: { select: { name: true } },
-      documents: { orderBy: { createdAt: "asc" }, select: { id: true, kind: true, title: true, url: true, bytes: true, verifiedAt: true, verifiedById: true, uploadedById: true, createdAt: true } },
+      documents: { orderBy: { createdAt: "asc" }, select: { id: true, kind: true, title: true, url: true, bytes: true, publicBytes: true, publicUploadedAt: true, verifiedAt: true, verifiedById: true, uploadedById: true, createdAt: true } },
       labResults: { orderBy: [{ measure: "asc" }, { createdAt: "asc" }] },
     },
   });
@@ -400,15 +458,22 @@ export async function intelligenceOverview(ctx: Ctx) {
 
 // ───────────────────────────── What customers may see ─────────────────────────────
 
+/**
+ * The one rule for which lots a customer may see: published, and of a product
+ * that is on sale. A product the owners hid stays hidden through its lot
+ * number, its documents and its laboratory values too.
+ */
+export const publicBatch = { isPublished: true, product: { isVisible: true, deletedAt: null } } satisfies Prisma.BatchWhereInput;
+
 export type PublicLabResult = { measure: string; label: string; value: number; unit: string; decimals: number; method: string | null; laboratory: string | null; testedAt: Date | null; certificateUrl: string | null };
 
 /** Verified results of the given published batches, by batch id. Unverified values and unpublished batches never leave the server. */
 export async function publicLabResults(db: Db, batchIds: string[]): Promise<Map<string, PublicLabResult[]>> {
   if (batchIds.length === 0) return new Map();
   const rows = await db.labResult.findMany({
-    where: { batchId: { in: batchIds }, NOT: { verifiedAt: null }, batch: { isPublished: true } },
+    where: { batchId: { in: batchIds }, NOT: { verifiedAt: null }, batch: publicBatch },
     orderBy: [{ measure: "asc" }, { testedAt: "desc" }],
-    include: { document: { select: { url: true, verifiedAt: true, bytes: true } } },
+    include: { document: { select: { url: true, verifiedAt: true, publicBytes: true } } },
   });
   const order = (measure: string) => (isMeasure(measure) ? MEASURE_KEYS.indexOf(measure) : MEASURE_KEYS.length);
   const out = new Map<string, PublicLabResult[]>();
@@ -423,7 +488,7 @@ export async function publicLabResults(db: Db, batchIds: string[]): Promise<Map<
       method: row.method,
       laboratory: row.laboratory,
       testedAt: row.testedAt,
-      certificateUrl: row.document?.verifiedAt && row.document.bytes ? row.document.url : null,
+      certificateUrl: row.document?.verifiedAt && row.document.publicBytes ? row.document.url : null,
     });
     out.set(row.batchId, list);
   }

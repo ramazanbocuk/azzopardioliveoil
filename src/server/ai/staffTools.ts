@@ -36,7 +36,7 @@ import type { ToolSpec } from "./provider";
 
 export type Tier = "read" | "draft" | "propose";
 export type StaffActions = {
-  drafts: { to: string; subject: string; body: string }[];
+  drafts: { to: string; subject: string; body: string; warning?: string | null }[];
   proposals: { id: string; reference: string; label: string; summary: string }[];
   links: { label: string; href: string }[];
 };
@@ -223,7 +223,7 @@ const supportRequests: Tool = {
     const { status } = z.object({ status: z.string().max(20).nullable() }).parse(input);
     const data = await listSupportRequests(ctx, status ?? undefined);
     link(actions, "Support requests", "/admin/support");
-    return { result: { waitingForAReply: data.open, ofWhichUrgent: data.urgent, requests: data.rows.slice(0, 30).map((row) => ({ reference: row.reference, received: day(row.createdAt), status: row.status, urgent: row.urgent, from: row.name ?? "no name given", email: row.email, language: row.locale, order: row.orderNumber ?? "none given", subject: row.subject, summary: row.body.slice(0, 1200), handledBy: row.handledBy })) } };
+    return { result: { waitingForAReply: data.open, ofWhichUrgent: data.urgent, requests: data.rows.slice(0, 30).map((row) => ({ reference: row.reference, received: day(row.createdAt), status: row.status, urgent: row.urgent, from: row.name ?? "no name given", email: row.email, language: row.locale, order: row.orderNumber ?? "none given", emailIsTheOrders: row.orderEmailMatches === null ? "no order found to check" : row.orderEmailMatches ? "yes" : "NO: never send this person that order's details", subject: row.subject, summary: row.body.slice(0, 1200), handledBy: row.handledBy })) } };
   },
 };
 
@@ -267,11 +267,15 @@ const draftEmail: Tool = {
     description: "Shows the person an email draft they can copy into the shop's mailbox. Nothing is sent: you cannot send email. Use it for a reply to a customer or a note to a supplier.",
     input_schema: object({ to: { type: "string", description: "The recipient's email address, taken from a tool result." }, subject: { type: "string" }, body: { type: "string", description: "The whole email as plain text, in the recipient's language." } }),
   },
-  async run(input, { actions }) {
+  async run(input, { ctx, actions }) {
     const data = z.object({ to: z.string().email().max(200), subject: z.string().min(1).max(200), body: z.string().min(1).max(6000) }).parse(input);
     if (actions.drafts.length >= 3) return { result: { error: "Three drafts are already on screen in this answer." }, isError: true };
-    actions.drafts.push(data);
-    return { result: { shown: true, note: "The draft is on the person's screen. It has NOT been sent. Say so, and ask them to read it before sending it themselves." } };
+    // An address that is on no order and no account may be someone asking about another person's order (security assessment 2026-12, H-24).
+    const to = data.to.trim().toLowerCase();
+    const known = (await ctx.db.order.count({ where: { email: to } })) + (await ctx.db.customer.count({ where: { email: to } })) > 0;
+    const warning = known ? null : "This address is not on any order or customer account. Check who you are writing to before sending anything about an order.";
+    actions.drafts.push({ ...data, warning });
+    return { result: { shown: true, ...(warning ? { warning } : {}), note: "The draft is on the person's screen. It has NOT been sent. Say so, and ask them to read it before sending it themselves." } };
   },
 };
 
