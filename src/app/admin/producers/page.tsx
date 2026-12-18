@@ -1,4 +1,5 @@
 import { Card, Field, Flash, Page, Select, Submit, TextArea } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { listProducers, listRegions } from "@/server/provenance";
 import { saveProducer } from "../actions";
@@ -7,7 +8,7 @@ export const metadata = { title: "Producers" };
 
 export default async function ProducersPage({ searchParams }: PageProps<"/admin/producers">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [producers, regions, params] = await Promise.all([listProducers(ctx), listRegions(ctx), searchParams]);
 
   const form = (producer: (typeof producers)[number] | null) => (

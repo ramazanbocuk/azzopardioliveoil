@@ -1,5 +1,6 @@
 import SchemaBuilder from "@pothos/core";
 import type { AdminUser, Product, Variant } from "@/generated/prisma/client";
+import { adjustStock } from "@/server/admin";
 import { adminLogin, adminLogout, requireAdmin } from "@/server/auth";
 import type { Ctx } from "@/server/context";
 import { AppError } from "@/server/errors";
@@ -88,17 +89,12 @@ builder.mutationType({
         note: t.arg.string(),
       },
       resolve: async (_root, args, ctx) => {
-        const admin = requireAdmin(ctx, "MANAGER", "inventory");
-        if (args.delta === 0 || Math.abs(args.delta) > 100_000) throw new AppError("BAD_INPUT", "Enter a non-zero quantity.", "delta");
-        return ctx.db.$transaction(async (tx) => {
-          // Stock may not drop below what unpaid orders are holding.
-          const changed = await tx.$executeRaw`UPDATE "Variant" SET "stock" = "stock" + ${args.delta} WHERE "sku" = ${args.sku} AND "stock" + ${args.delta} >= "reserved"`;
-          if (changed !== 1) throw new AppError("BAD_INPUT", "Unknown SKU, or the change would take stock below reserved units.", "delta");
-          const variant = await tx.variant.findUniqueOrThrow({ where: { sku: args.sku } });
-          await tx.inventoryMovement.create({ data: { variantId: variant.id, delta: args.delta, reason: args.reason, adminUserId: admin.id, note: args.note?.slice(0, 500) } });
-          await tx.auditLog.create({ data: { actorType: "admin", actorId: admin.id, action: "inventory.adjust", entity: "Variant", entityId: variant.id, data: { sku: args.sku, delta: args.delta, reason: args.reason }, ip: ctx.ip } });
-          return variant;
-        });
+        // The same service as the panel's button: it also gives new units to customers waiting on a backorder (security assessment 2026-12, H-11).
+        requireAdmin(ctx, "MANAGER", "inventory");
+        const variant = await ctx.db.variant.findUnique({ where: { sku: args.sku }, select: { id: true } });
+        if (!variant) throw new AppError("NOT_FOUND", "Unknown SKU.", "sku");
+        await adjustStock(ctx, variant.id, args.delta, args.reason, args.note ?? undefined);
+        return ctx.db.variant.findUniqueOrThrow({ where: { id: variant.id } });
       },
     }),
   }),

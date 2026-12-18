@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge, Card, Field, Flash, LinkButton, Page, Stat, Submit, Table, cellLink, date } from "@/components/admin/ui";
+import { mustEnrol, requireAdmin } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { traceLot } from "@/server/backoffice";
 
@@ -7,7 +8,8 @@ export const metadata = { title: "Food traceability" };
 
 export default async function TraceabilityPage({ searchParams }: PageProps<"/admin/traceability">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
+  requireAdmin(ctx, "VIEW", "traceability");
   const params = await searchParams;
   const lot = typeof params.lot === "string" ? params.lot : "";
   const [trace, lots] = await Promise.all([traceLot(ctx, lot), ctx.db.batch.findMany({ orderBy: { createdAt: "desc" }, take: 40, include: { product: { select: { name: true } }, supplier: { select: { name: true } } } })]);

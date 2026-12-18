@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge, Card, LinkButton, Page, Table, cellLink, dateTime } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { getConversation } from "@/server/assistantAdmin";
 import { AppError } from "@/server/errors";
@@ -9,7 +10,7 @@ export const metadata = { title: "Conversation" };
 
 export default async function ConversationPage({ params }: PageProps<"/admin/assistant/[id]">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const { id } = await params;
   const conversation = await getConversation(ctx, id).catch((error) => {
     if (error instanceof AppError && error.code === "NOT_FOUND") notFound();

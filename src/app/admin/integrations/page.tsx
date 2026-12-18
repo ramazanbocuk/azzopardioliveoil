@@ -1,4 +1,5 @@
 import { Badge, Card, Flash, Page, Stat, Table } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { integrationStatus } from "@/server/integrations";
 
@@ -6,7 +7,7 @@ export const metadata = { title: "Integrations" };
 
 export default async function IntegrationsPage({ searchParams }: PageProps<"/admin/integrations">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [integrations, params] = [integrationStatus(ctx), await searchParams];
   const connected = integrations.filter((integration) => integration.connected).length;
 

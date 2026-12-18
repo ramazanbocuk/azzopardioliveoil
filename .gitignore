@@ -52,3 +52,6 @@ next-env.d.ts
 # database backups contain personal data
 /backups
 /.next-e2e
+
+# security assessments: proofs of weaknesses, never published
+/security-private

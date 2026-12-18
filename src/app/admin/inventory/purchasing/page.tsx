@@ -1,4 +1,5 @@
 import { Badge, Card, Field, Flash, LinkButton, Page, Select, Submit, Table, TextArea, date, money } from "@/components/admin/ui";
+import { mustEnrol, requireAdmin } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { listPurchaseOrders } from "@/server/backoffice";
 import { createPurchaseOrder, purchaseOrderStatus, receivePurchaseOrder } from "../../actions";
@@ -7,7 +8,8 @@ export const metadata = { title: "Purchasing" };
 
 export default async function PurchasingPage({ searchParams }: PageProps<"/admin/inventory/purchasing">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
+  requireAdmin(ctx, "VIEW", "inventory");
   const [orders, suppliers, variants, params] = await Promise.all([
     listPurchaseOrders(ctx),
     ctx.db.supplier.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, kind: true } }),

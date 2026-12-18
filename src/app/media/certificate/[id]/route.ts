@@ -2,9 +2,9 @@ import { getPrisma } from "@/server/db";
 import { readDocument } from "@/server/provenance";
 
 /**
- * Serves a laboratory report or certificate to the public, but only one that
- * staff have verified, for a published lot of a visible product. Anything
- * else answers "not found", exactly as if it did not exist.
+ * Serves the customer copy of a laboratory report or certificate: the redacted
+ * copy staff uploaded and verified, never the original, for a published lot of
+ * a visible product. Anything else answers "not found", exactly as if it did not exist.
  */
 export async function GET(_request: Request, { params }: RouteContext<"/media/certificate/[id]">) {
   const { id } = await params;

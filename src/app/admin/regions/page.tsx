@@ -1,4 +1,5 @@
 import { Card, Field, Flash, Page, Submit, Table } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { listRegions } from "@/server/provenance";
 import { deleteRegion, saveRegion } from "../actions";
@@ -9,7 +10,7 @@ const countryName = (code: string) => new Intl.DisplayNames(["en"], { type: "reg
 
 export default async function RegionsPage({ searchParams }: PageProps<"/admin/regions">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [regions, params] = await Promise.all([listRegions(ctx), searchParams]);
   const countries = [...new Set(regions.map((region) => region.countryCode))];
 

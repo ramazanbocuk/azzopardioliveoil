@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { adminSchema } from "@/graphql/admin";
 import { createServer } from "@/graphql/server";
 import { storefrontSchema } from "@/graphql/storefront";
 import { adjustStock, createShipment, dashboard, refundOrder, saveBatch } from "@/server/admin";
@@ -286,5 +287,19 @@ describe("taking units off a paid order", () => {
     await adjustStock(manager, (await db.variant.findUniqueOrThrow({ where: { sku: "t-500" } })).id, 5, "RECEIVED");
     expect(await stockOf("t-500")).toEqual([6, 0]);
     expect((await listBackorders(packer)).units).toBe(0);
+  });
+
+  // Security assessment 2026-12, H-11: stock added through the admin API skipped the customers who had already paid and were waiting.
+  it("gives stock added through the admin API to paid backorders first, as the panel does", async () => {
+    await db.product.update({ where: { id: productId }, data: { allowBackorder: true } });
+    await db.variant.update({ where: { sku: "t-500" }, data: { stock: 1 } });
+    await order([["t-500", 4]]); // one from stock, three owed
+    const { email, password } = await createAdmin("ADMINISTRATOR");
+    const api = createClient(createServer(adminSchema), "/api/admin/graphql");
+    await api.gql(`mutation ($e: String!, $p: String!) { login(email: $e, password: $p) { role } }`, { e: email, p: password });
+    const added = await api.gql(`mutation { adjustInventory(sku: "t-500", delta: 5, reason: RECEIVED) { stock } }`);
+    expect(added.errors).toBeUndefined();
+    expect((await listBackorders(packer)).units).toBe(0); // the three owed are now set aside
+    expect(code(await api.gql(`mutation { adjustInventory(sku: "no-such-sku", delta: 5, reason: RECEIVED) { stock } }`))).toBe("NOT_FOUND");
   });
 });

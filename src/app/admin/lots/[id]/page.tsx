@@ -1,16 +1,17 @@
 import { notFound } from "next/navigation";
-import { Badge, Card, Field, Flash, LinkButton, Page, Select, Submit, Table, date, dateTime } from "@/components/admin/ui";
+import { Badge, Card, Check, Field, Flash, LinkButton, Page, Select, Submit, Table, date, dateTime } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { AppError } from "@/server/errors";
 import { can } from "@/server/permissions";
 import { DOCUMENT_KIND_LABEL, MEASURES, MEASURE_KEYS, getBatchDetail } from "@/server/provenance";
-import { addLabResult, removeBatchDocument, removeLabResult, uploadBatchDocument, verifyBatchDocument, verifyLabResult } from "../../actions";
+import { addLabResult, removeBatchDocument, removeLabResult, uploadBatchDocument, uploadPublicCopy, verifyBatchDocument, verifyLabResult } from "../../actions";
 
 export const metadata = { title: "Lot" };
 
 export default async function LotPage({ params, searchParams }: PageProps<"/admin/lots/[id]">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [{ id }, flash] = await Promise.all([params, searchParams]);
   const lot = await getBatchDetail(ctx, id).catch((error) => {
     if (error instanceof AppError && error.code === "NOT_FOUND") notFound();
@@ -31,7 +32,7 @@ export default async function LotPage({ params, searchParams }: PageProps<"/admi
         </span>
       </div>
 
-      <Card title="Documents" description="Upload the laboratory's report and any certificate as a PDF (up to 4 MB). A document can be opened by customers only after a manager has verified that it is the genuine document for this lot.">
+      <Card title="Documents" description="Upload the laboratory's report and any certificate as a PDF (up to 4 MB). Customers never get this original, because reports usually name who sent the sample. A manager uploads a customer copy with every producer, grove, mill and sample-submitter name blacked out, checks every page of it, and verifies. Only that copy is published.">
         <Table head={["Document", "Kind", "Uploaded", "Verified", ""]} empty={lot.documents.length === 0 ? "No document on file for this lot." : undefined}>
           {lot.documents.map((document) => (
             <tr key={document.id}>
@@ -39,7 +40,14 @@ export default async function LotPage({ params, searchParams }: PageProps<"/admi
                 <a href={`/admin/lots/${lot.id}/document/${document.id}`} target="_blank" rel="noreferrer" className="font-medium underline decoration-ink/30 underline-offset-4 hover:decoration-ink">
                   {document.title}
                 </a>
-                <span className="text-small block text-stone-700">{document.bytes ? `${Math.round(document.bytes / 1024)} KB` : "Link only"}</span>
+                <span className="text-small block text-stone-700">{document.bytes ? `Original, staff only, ${Math.round(document.bytes / 1024)} KB` : "Link only"}</span>
+                {document.publicBytes ? (
+                  <a href={`/admin/lots/${lot.id}/document/${document.id}?copy=public`} target="_blank" rel="noreferrer" className="text-small block underline decoration-ink/30 underline-offset-4 hover:decoration-ink">
+                    Customer copy, {Math.round(document.publicBytes / 1024)} KB
+                  </a>
+                ) : (
+                  <span className="text-small block text-stone-700">No customer copy yet</span>
+                )}
               </td>
               <td>{DOCUMENT_KIND_LABEL[document.kind]}</td>
               <td>
@@ -58,13 +66,31 @@ export default async function LotPage({ params, searchParams }: PageProps<"/admi
               </td>
               <td>
                 {mayVerify && (
-                  <div className="flex flex-wrap gap-2">
-                    <form action={verifyBatchDocument.bind(null, lot.id, document.id, !document.verifiedAt)}>
-                      <Submit variant="secondary">{document.verifiedAt ? "Withdraw" : "Verify"}</Submit>
+                  <div className="grid gap-3">
+                    <form action={uploadPublicCopy.bind(null, lot.id, document.id)} className="flex flex-wrap items-end gap-2">
+                      <label className="block">
+                        <span className="text-small font-medium">{document.publicBytes ? "Replace customer copy" : "Customer copy (PDF, names removed)"}</span>
+                        <input type="file" name="file" accept="application/pdf" required className="mt-1.5 block w-full text-[0.9375rem]" />
+                      </label>
+                      <Submit variant="secondary">Upload copy</Submit>
                     </form>
-                    <form action={removeBatchDocument.bind(null, lot.id, document.id)}>
-                      <Submit variant="danger">Remove</Submit>
-                    </form>
+                    <div className="flex flex-wrap items-end gap-2">
+                      {document.verifiedAt ? (
+                        <form action={verifyBatchDocument.bind(null, lot.id, document.id, false)}>
+                          <Submit variant="secondary">Withdraw</Submit>
+                        </form>
+                      ) : (
+                        document.publicBytes && (
+                          <form action={verifyBatchDocument.bind(null, lot.id, document.id, true)} className="flex flex-wrap items-end gap-2">
+                            <Check label="I checked every page of the customer copy: no producer, grove, mill or sample-submitter name" name="confirmedRedacted" required />
+                            <Submit variant="secondary">Verify</Submit>
+                          </form>
+                        )
+                      )}
+                      <form action={removeBatchDocument.bind(null, lot.id, document.id)}>
+                        <Submit variant="danger">Remove</Submit>
+                      </form>
+                    </div>
                   </div>
                 )}
               </td>

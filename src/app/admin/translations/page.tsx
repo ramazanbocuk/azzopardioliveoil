@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Card, Flash, Page, Stat, Table, cellLink } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { STATE_LABEL, translationOverview, type TranslationState } from "@/server/translations";
 
@@ -16,7 +17,7 @@ const SHORT: Record<TranslationState, string> = { missing: "Missing", draft: "Dr
 
 export default async function TranslationsPage({ searchParams }: PageProps<"/admin/translations">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [overview, params] = await Promise.all([translationOverview(ctx), searchParams]);
 
   return (

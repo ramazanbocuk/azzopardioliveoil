@@ -24,6 +24,7 @@ const LIVE = {
   NODE_ENV: "production",
   DATABASE_URL: "postgresql://example",
   APP_URL: "https://shop.example",
+  ADMIN_HOST: "admin.shop.example",
   APP_SECRET: "a".repeat(40),
   CRON_SECRET: "c".repeat(30),
   STRIPE_SECRET_KEY: "sk_live_placeholder",
@@ -209,6 +210,13 @@ describe("system status", () => {
     await as("STAFF");
     expect((await systemChecks(db, LIVE, now)).checks.find((check) => check.key === "staff")).toMatchObject({ state: "ok", detail: expect.stringContaining("1 account(s) have not set it up yet") });
     expect(stateOf(await systemChecks(db, { NODE_ENV: "development" }, now), "staff")).toBe("warning");
+
+    // Security assessment 2026-12, N-OPS-1: the panel on the shop's own address.
+    expect(stateOf(connected, "admin-host")).toBe("ok");
+    expect(stateOf(bare, "admin-host")).toBe("failing");
+    expect(stateOf(await systemChecks(db, { ...LIVE, ADMIN_HOST: "shop.example" }, now), "admin-host")).toBe("failing");
+    expect(stateOf(await systemChecks(db, { ...LIVE, ADMIN_HOST: "", APP_ENV: "staging" }, now), "admin-host")).toBe("warning");
+    expect(stateOf(await systemChecks(db, { NODE_ENV: "development" }, now), "admin-host")).toBe("ok");
   });
 
   it("is shown to staff who may see integrations, and served to a monitor only with the scheduler's secret", async () => {

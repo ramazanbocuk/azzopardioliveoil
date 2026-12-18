@@ -233,7 +233,13 @@ type Order {
   paymentStatus: String!
   placedAt: String!
   shipCountryCode: String!
+
+  """
+  Empty when the order was found by number and email: the street and town are shown only through the private link or the account.
+  """
   shipLines: [String!]!
+
+  """First name only when the order was found by number and email."""
   shipName: String!
   shipments: [Shipment!]!
   shippingCents: Int!

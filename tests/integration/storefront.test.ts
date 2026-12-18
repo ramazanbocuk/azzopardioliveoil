@@ -262,6 +262,21 @@ describe("checkout", () => {
     const mine = await member.gql<{ me: { orders: { number: string }[] } }>(`{ me { orders { number } } }`);
     expect(mine.data?.me.orders.map((o) => o.number)).toEqual(["AZZ-1002"]);
   });
+
+  // Security assessment 2026-12, H-12: guessing from many addresses, and reading where a customer lives.
+  it("limits guest lookups per order number whatever the address, and leaves the street out", async () => {
+    const guest = client();
+    await guest.gql(`mutation { cartAdd(sku: "t-500") { itemCount } }`);
+    await guest.gql(CHECKOUT, { input: { email: "guest@example.com", shippingRateId: rates.standardRateId, address: ADDRESS } });
+    const lookup = `query ($n: String!, $e: String!) { order(number: $n, email: $e) { number shipName shipLines shipCountryCode } }`;
+
+    const found = await client().gql<{ order: { shipName: string; shipLines: string[]; shipCountryCode: string } }>(lookup, { n: "AZZ-1001", e: "guest@example.com" });
+    expect(found.data?.order).toMatchObject({ shipName: "Test", shipLines: [], shipCountryCode: "BE" });
+    expect(JSON.stringify(found.data)).not.toMatch(/Teststraat|Brussels|1000|Customer/);
+
+    for (let attempt = 0; attempt < 4; attempt++) await client().gql(lookup, { n: "AZZ-1001", e: `guess${attempt}@example.com` }); // a new address each time
+    expect(code(await client().gql(lookup, { n: "AZZ-1001", e: "guest@example.com" }))).toBe("RATE_LIMITED"); // the sixth, even with the right email
+  });
 });
 
 describe("transport safety", () => {

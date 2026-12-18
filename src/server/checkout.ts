@@ -259,11 +259,21 @@ const orderInclude = {
   shipments: { where: { status: { not: "CANCELLED" } }, orderBy: { createdAt: "asc" }, include: { items: { include: { orderItem: { select: { sku: true, productName: true, variantLabel: true } } } }, events: { orderBy: { occurredAt: "desc" }, take: 8 } } },
 } as const;
 
-/** Guest lookup. Number and email must both match; the answer is the same for "wrong number" and "wrong email". */
+/**
+ * Guest lookup. Number and email must both match; the answer is the same for "wrong number" and "wrong email".
+ * Limited per address, per email and per order number, so guessing from many addresses does not help
+ * (security assessment 2026-12, H-12). The answer leaves out the street, postcode and town: anyone holding
+ * an order email and number would otherwise learn where the customer lives. The private link in the
+ * confirmation email, and the customer's account, still show the full address.
+ */
 export async function findOrderForGuest(ctx: Ctx, number: string, email: string) {
+  const wantedNumber = number.trim().toUpperCase().replace(/^#/, "");
+  const wantedEmail = email.trim().toLowerCase();
   await enforce(ctx.db, `order-lookup:ip:${ctx.ip}`, 15, 600);
-  const order = await ctx.db.order.findUnique({ where: { number: number.trim().toUpperCase().replace(/^#/, "") }, include: orderInclude });
-  return order && order.email === email.trim().toLowerCase() ? order : null;
+  await enforce(ctx.db, `order-lookup:email:${wantedEmail}`, 5, 3600);
+  await enforce(ctx.db, `order-lookup:number:${wantedNumber}`, 5, 3600);
+  const order = await ctx.db.order.findUnique({ where: { number: wantedNumber }, include: orderInclude });
+  return order && order.email === wantedEmail ? { ...order, addressHidden: true } : null;
 }
 
 /** Opens an order from the private link given to whoever placed it. */

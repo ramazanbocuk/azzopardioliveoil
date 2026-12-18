@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge, Card, Flash, Page, Stat, Submit, Table, cellLink, dateTime, money } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { listReturnsAndRefunds } from "@/server/backoffice";
 import { returnStatus } from "../actions";
@@ -8,7 +9,7 @@ export const metadata = { title: "Returns & refunds" };
 
 export default async function ReturnsPage({ searchParams }: PageProps<"/admin/returns">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [data, params] = await Promise.all([listReturnsAndRefunds(ctx), searchParams]);
 
   return (

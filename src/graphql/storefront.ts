@@ -31,8 +31,8 @@ const day = (date: Date | null) => (date ? date.toISOString().slice(0, 10) : nul
 type OrderLine = OrderItem & { backorder?: Backorder | null };
 type ShippedLine = ShipmentItem & { orderItem: Pick<OrderItem, "sku" | "productName" | "variantLabel"> };
 type Parcel = Shipment & { items?: ShippedLine[]; events?: TrackingEvent[] };
-type FullOrder = Order & { items: OrderLine[]; events: OrderEvent[]; shipments?: Parcel[]; accessToken?: string };
-type LotDocument = Omit<BatchDocument, "data">;
+type FullOrder = Order & { items: OrderLine[]; events: OrderEvent[]; shipments?: Parcel[]; accessToken?: string; addressHidden?: boolean };
+type LotDocument = Omit<BatchDocument, "data" | "publicData">;
 type FullLot = Batch & { product: Product; documents: LotDocument[] };
 type CartLine = CartSummary["lines"][number];
 type ShippingOption = { id: string; name: string; carrier: string | null; estimate: string | null; priceCents: number };
@@ -284,8 +284,8 @@ const OrderType = builder.objectRef<FullOrder>("Order").implement({
     totalCents: t.exposeInt("totalCents"),
     currency: t.exposeString("currency"),
     shippingRateName: t.exposeString("shippingRateName"),
-    shipName: t.string({ resolve: (order) => `${order.shipFirstName} ${order.shipLastName}` }),
-    shipLines: t.stringList({ resolve: (order) => [order.shipLine1, order.shipLine2, `${order.shipPostalCode} ${order.shipCity}`].filter((line): line is string => Boolean(line)) }),
+    shipName: t.string({ description: "First name only when the order was found by number and email.", resolve: (order) => (order.addressHidden ? order.shipFirstName : `${order.shipFirstName} ${order.shipLastName}`) }),
+    shipLines: t.stringList({ description: "Empty when the order was found by number and email: the street and town are shown only through the private link or the account.", resolve: (order) => (order.addressHidden ? [] : [order.shipLine1, order.shipLine2, `${order.shipPostalCode} ${order.shipCity}`].filter((line): line is string => Boolean(line))) }),
     shipCountryCode: t.exposeString("shipCountryCode"),
     items: t.field({ type: [OrderItemType], resolve: (order) => order.items }),
     events: t.field({ type: [OrderEventType], resolve: (order) => order.events }),

@@ -4,6 +4,7 @@ import { getOrder } from "@/server/admin";
 import { AppError } from "@/server/errors";
 import { compareRates, openAttempts, type RateComparison } from "@/server/fulfilment";
 import { carrierStates } from "@/server/shipping/registry";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { DISPUTE_LABEL } from "@/server/paymentSync";
 import { FULFILMENT_LABEL, ORDER_STATUS_LABEL, PAYMENT_ALLOWS_FULFILMENT } from "@/server/orderStatus";
@@ -41,7 +42,7 @@ function Address({ lines }: { lines: (string | null | undefined)[] }) {
 
 export default async function OrderPage({ params, searchParams }: PageProps<"/admin/orders/[id]">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [{ id }, flash] = await Promise.all([params, searchParams]);
   const order = await getOrder(ctx, id);
   const money = (cents: number | null | undefined) => format(cents, order.currency);
@@ -497,7 +498,7 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/ad
               <form action={refund.bind(null, order.id)} className="grid gap-4 sm:grid-cols-3">
                 <Field label={`Amount (max ${euros(refundable)} €)`} name="amountCents" inputMode="decimal" required defaultValue={euros(refundable)} />
                 <Field label="Reason" name="reason" className="sm:col-span-2" />
-                <Check label="Put the bottles back into stock" name="restock" className="sm:col-span-2" />
+                <Check label="Put the bottles back into stock (any an earlier refund put back are not counted twice)" name="restock" className="sm:col-span-2" />
                 <div className="sm:col-span-3">
                   <Submit variant="danger">Send refund</Submit>
                 </div>

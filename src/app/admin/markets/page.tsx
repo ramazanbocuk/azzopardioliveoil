@@ -1,4 +1,5 @@
 import { Badge, Card, Check, Field, Flash, Page, Select, Submit, Table, money } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { CURRENCIES, marketsOverview } from "@/server/markets";
 import { can } from "@/server/permissions";
@@ -29,7 +30,7 @@ function MarketForm({ market, disabled }: { market: Market | null; disabled: boo
 
 export default async function MarketsPage({ searchParams }: PageProps<"/admin/markets">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [data, params] = await Promise.all([marketsOverview(ctx), searchParams]);
   const mayChange = can(ctx.admin.role, "ADMINISTRATOR", "settings");
 

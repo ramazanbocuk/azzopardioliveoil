@@ -1,5 +1,6 @@
 import { Card, LinkButton, Page, Table } from "@/components/admin/ui";
 import { StaffAssistant } from "@/components/admin/StaffAssistant";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { listMyProposals } from "@/server/ai/proposals";
 import { STAFF_LIMITS, latestStaffConversation, staffAssistantState } from "@/server/ai/staffAssistant";
@@ -22,7 +23,7 @@ const TIERS: { tier: Tier; title: string }[] = [
 
 export default async function StaffAssistantPage() {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [state, conversation, proposals] = await Promise.all([staffAssistantState(ctx.db), latestStaffConversation(ctx), listMyProposals(ctx)]);
 
   return (

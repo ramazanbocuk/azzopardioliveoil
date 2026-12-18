@@ -3,6 +3,7 @@
 import { useApolloClient, useMutation, useQuery } from "@apollo/client/react";
 import clsx from "clsx";
 import { useState, type FormEvent } from "react";
+import { forgetAssistantChat } from "@/components/assistant/chatMemory";
 import { OrderSummary, OrderTimeline } from "@/components/shop/OrderViews";
 import { ForgotPassword, YourData } from "./PrivacyViews";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -212,6 +213,7 @@ export function AccountView() {
 
   const signOut = async () => {
     await logout();
+    forgetAssistantChat();
     await client.refetchQueries({ include: [MeQuery, CartQuery] });
   };
 

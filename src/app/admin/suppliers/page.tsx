@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge, Card, Check, Field, Flash, Page, Select, Submit, TextArea, cellLink } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { SUPPLIER_KINDS, listSuppliers } from "@/server/backoffice";
 import { removeSupplier, saveSupplier } from "../actions";
@@ -36,7 +37,7 @@ function SupplierForm({ supplier }: { supplier?: Supplier }) {
 
 export default async function SuppliersPage({ searchParams }: PageProps<"/admin/suppliers">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [suppliers, params] = await Promise.all([listSuppliers(ctx), searchParams]);
 
   return (

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge, Card, Field, Flash, Page, Select, Stat, Submit, TextArea, cellLink, money } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { listWholesale } from "@/server/backoffice";
 import { addWholesale, saveWholesale } from "../actions";
@@ -27,7 +28,7 @@ function Terms({ account }: { account?: Account }) {
 
 export default async function WholesalePage({ searchParams }: PageProps<"/admin/wholesale">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [accounts, params] = await Promise.all([listWholesale(ctx), searchParams]);
   const approved = accounts.filter((account) => account.wholesaleStatus === "APPROVED");
 

@@ -444,11 +444,17 @@ export async function refundOrder(ctx: Ctx, orderId: string, input: unknown) {
     const recorded = await recordRefund(tx, { paymentId: payment.id, providerRef, amountCents: data.amountCents, reason: data.reason ?? null, adminUserId: admin.id });
     if (data.restock) {
       for (const item of order.items) {
-        // Only units that actually left stock for this order can come back: not ones still on backorder, nor ones already taken off the order.
+        // Only units that actually left stock for this order can come back: not ones still on backorder, nor ones already taken off the order,
+        // nor ones an earlier refund already put back (security assessment 2026-12, H-05). The line is locked while it is read, so two
+        // refunds at once cannot both return the same units.
         const taken = item.quantity - item.cancelledQuantity - openBackorder(item.backorder);
         if (!item.variantId || taken <= 0) continue;
-        await tx.variant.update({ where: { id: item.variantId }, data: { stock: { increment: taken } } });
-        await tx.inventoryMovement.create({ data: { variantId: item.variantId, delta: taken, reason: "RETURN", orderId, adminUserId: admin.id } });
+        const [line] = await tx.$queryRaw<{ restockedQuantity: number }[]>`SELECT "restockedQuantity" FROM "OrderItem" WHERE "id" = ${item.id} FOR UPDATE`;
+        const back = taken - (line?.restockedQuantity ?? taken);
+        if (back <= 0) continue;
+        await tx.orderItem.update({ where: { id: item.id }, data: { restockedQuantity: taken } });
+        await tx.variant.update({ where: { id: item.variantId }, data: { stock: { increment: back } } });
+        await tx.inventoryMovement.create({ data: { variantId: item.variantId, delta: back, reason: "RETURN", orderId, adminUserId: admin.id } });
         await allocateBackorders(tx, item.variantId);
       }
     }

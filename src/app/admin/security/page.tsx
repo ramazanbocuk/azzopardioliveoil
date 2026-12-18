@@ -1,4 +1,5 @@
 import { Badge, Card, Field, Flash, LinkButton, Page, Stat, Submit, Table, dateTime } from "@/components/admin/ui";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { securityOverview } from "@/server/twoFactor";
 import { beginTwoFactor, confirmTwoFactor, disableTwoFactor, resetTwoFactor, revokeSession } from "../actions";
@@ -14,7 +15,7 @@ const device = (userAgent: string | null) => {
 
 export default async function SecurityPage({ searchParams }: PageProps<"/admin/security">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [data, params] = await Promise.all([securityOverview(ctx), searchParams]);
   const withTwoFactor = data.staff.filter((user) => user.totpEnabledAt).length;
 

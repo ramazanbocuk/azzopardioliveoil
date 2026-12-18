@@ -20,7 +20,7 @@ A product can have many batches. Each batch has its own harvest year, documents 
 
 1. **Nothing is inferred.** Choosing a variety or a region fills in no other field. No value is ever suggested as "typical" for a variety. An empty field is shown to customers as a dash.
 2. **A measured value is shown to customers only when all of these hold:** the value names the laboratory and the test date; it is attached to an uploaded report; a manager has verified that report; a manager has verified the value against it; the batch is published.
-3. **Two roles.** Day-to-day staff upload documents and type values. Only a traceability manager (or above) verifies, withdraws or removes them.
+3. **Two roles.** Day-to-day staff upload documents and type values. Only a traceability manager (or above) uploads the customer copy of a document (redacted, rebuilt without metadata), verifies it after confirming every page was checked, withdraws or removes it. Customers get only the customer copy. Replacing the copy withdraws the verification.
 4. **A value is never edited.** A wrong one is removed and entered again, so the record of who verified what stays true. Every step is in the audit log.
 5. **Withdrawing takes effect at once.** Withdrawing a verification, removing a report, hiding the product or unpublishing the batch removes the value and the file from the shop. Removing a report un-verifies every value read from it.
 6. **Plausibility limits** reject a slipped decimal point (free acidity of 21 instead of 0.21). They are not quality limits.

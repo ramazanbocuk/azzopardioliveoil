@@ -91,6 +91,7 @@ export function StaffAssistant({ initial, waiting, decided, maxChars }: { initia
                 <div key={index} className="mt-3 border border-ink/15 bg-stone-50 p-4">
                   <p className="text-small font-medium">Draft email — not sent</p>
                   <p className="text-small mt-2 text-stone-700">To: {email.to}</p>
+                  {email.warning && <p className="text-small mt-1 text-red-800">{email.warning}</p>}
                   <p className="text-small text-stone-700">Subject: {email.subject}</p>
                   <p className="mt-3 whitespace-pre-wrap break-words">{email.body}</p>
                   <button type="button" className={`${button} mt-3 border border-ink/20 hover:bg-ink/5`} onClick={() => void navigator.clipboard?.writeText(`${email.subject}\n\n${email.body}`)}>

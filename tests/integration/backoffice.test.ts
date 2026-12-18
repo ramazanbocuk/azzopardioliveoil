@@ -385,8 +385,12 @@ describe("photos and integrations", () => {
     await refused(backoffice.addProductPhoto(manager, product.id, { data: big, alt: "x" }), /larger than 4 MB/);
     await refused(backoffice.addProductPhoto(await as("STAFF"), product.id, { data: PNG, alt: "Bottle" }), "FORBIDDEN");
 
-    const id = await backoffice.addProductPhoto(manager, product.id, { data: PNG, alt: "The 500 ml bottle on a table" });
-    expect(await backoffice.listProductPhotos(manager, product.id)).toMatchObject([{ id, url: `/media/${id}`, alt: "The 500 ml bottle on a table", mime: "image/png", bytes: 12, position: 0 }]);
+    // The right first bytes are not enough: the picture itself must be readable, because it is re-encoded.
+    await refused(backoffice.addProductPhoto(manager, product.id, { data: PNG, alt: "Bottle" }), /could not be read/);
+    const sharp = (await import("sharp")).default;
+    const realPng = new Uint8Array(await sharp({ create: { width: 8, height: 8, channels: 3, background: "#ffffff" } }).png().toBuffer());
+    const id = await backoffice.addProductPhoto(manager, product.id, { data: realPng, alt: "The 500 ml bottle on a table" });
+    expect(await backoffice.listProductPhotos(manager, product.id)).toMatchObject([{ id, url: `/media/${id}`, alt: "The 500 ml bottle on a table", mime: "image/png", bytes: expect.any(Number), position: 0 }]);
     await backoffice.removeProductPhoto(manager, id);
     expect(await backoffice.listProductPhotos(manager, product.id)).toEqual([]);
   });

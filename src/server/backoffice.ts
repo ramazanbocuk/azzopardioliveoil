@@ -3,6 +3,7 @@ import { allocateBackorders } from "./stock";
 import { z } from "zod";
 import type { Prisma, ReviewStatus } from "@/generated/prisma/client";
 import { audit, paidByCurrency, toCsv } from "./admin";
+import { cleanPhoto } from "./photos";
 import { requireAdmin } from "./auth";
 import type { Ctx } from "./context";
 import { AppError, parse } from "./errors";
@@ -470,7 +471,7 @@ export async function listProductPhotos(ctx: Ctx, productId: string) {
   return ctx.db.productImage.findMany({ where: { productId }, orderBy: { position: "asc" }, select: { id: true, url: true, alt: true, position: true, mime: true, bytes: true } });
 }
 
-/** Stores a photo in the database. JPEG, PNG or WebP up to 4 MB; anything else is refused, whatever its file name says. */
+/** Stores a photo in the database, re-encoded without its metadata. JPEG, PNG or WebP up to 4 MB; anything else is refused, whatever its file name says. */
 export async function addProductPhoto(ctx: Ctx, productId: string, file: { data: Uint8Array; alt: string }) {
   requireAdmin(ctx, "MANAGER", "catalog");
   if (file.data.length === 0) throw new AppError("BAD_INPUT", "Choose a photo to upload.");
@@ -482,9 +483,11 @@ export async function addProductPhoto(ctx: Ctx, productId: string, file: { data:
   const product = await ctx.db.product.findFirst({ where: { id: productId, deletedAt: null }, select: { id: true, _count: { select: { images: true } } } });
   if (!product) throw new AppError("NOT_FOUND", "Product not found.");
   if (product._count.images >= PHOTOS_PER_PRODUCT) throw new AppError("BAD_INPUT", `A product can have up to ${PHOTOS_PER_PRODUCT} photos. Delete one first.`);
-  const created = await ctx.db.productImage.create({ data: { productId, url: "", alt, position: product._count.images, data: new Uint8Array(file.data), mime, bytes: file.data.length } });
+  // Only the picture is stored: location, camera and author metadata are dropped.
+  const clean = await cleanPhoto(file.data, mime);
+  const created = await ctx.db.productImage.create({ data: { productId, url: "", alt, position: product._count.images, data: clean.data, mime: clean.mime, bytes: clean.data.length } });
   await ctx.db.productImage.update({ where: { id: created.id }, data: { url: `/media/${created.id}` } });
-  await audit(ctx, "product.photo.add", "Product", productId, { imageId: created.id, bytes: file.data.length, mime });
+  await audit(ctx, "product.photo.add", "Product", productId, { imageId: created.id, bytes: clean.data.length, mime });
   return created.id;
 }
 

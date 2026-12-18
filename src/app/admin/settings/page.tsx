@@ -1,5 +1,6 @@
 import { Card, Check, Field, Flash, Page, Select, Submit, TextArea } from "@/components/admin/ui";
 import { getSettings } from "@/server/admin";
+import { mustEnrol } from "@/server/auth";
 import { adminCtx } from "@/server/adminSession";
 import { getPaymentProvider } from "@/server/payments";
 import { saveNotifications, saveShipping, saveStore } from "../actions";
@@ -8,7 +9,7 @@ export const metadata = { title: "Settings" };
 
 export default async function SettingsPage({ searchParams }: PageProps<"/admin/settings">) {
   const ctx = await adminCtx();
-  if (!ctx.admin) return null;
+  if (!ctx.admin || mustEnrol(ctx.admin)) return null;
   const [{ store, notifications, shipping }, params] = await Promise.all([getSettings(ctx), searchParams]);
   const text = (source: Record<string, string | boolean | null>, key: string) => (typeof source[key] === "string" ? (source[key] as string) : "");
   const flag = (key: string, fallback: boolean) => (typeof notifications[key] === "boolean" ? (notifications[key] as boolean) : fallback);
