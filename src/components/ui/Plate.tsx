@@ -45,7 +45,10 @@ export function Plate({ label, tone = "olive", className, parallax, children }: 
       ) : (
         surface
       )}
-      <span className="text-ticket absolute bottom-3 left-3 right-3 z-10 opacity-80 sm:bottom-4 sm:left-4">Photograph to come — {label}</span>
+      {/* An illustration darkens toward its foot, where the caption sits: give the caption its own ground there. */}
+      <span className={clsx("text-ticket absolute bottom-3 left-3 right-3 z-10 sm:bottom-4 sm:left-4", children ? "w-fit bg-ivory/90 px-2 py-1 text-ink" : "opacity-80")}>
+        Photograph to come — {label}
+      </span>
     </div>
   );
 }

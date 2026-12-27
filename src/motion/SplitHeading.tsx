@@ -32,6 +32,9 @@ export function SplitHeading({ as: Tag = "h2", children, className, id, delay = 
           type: "lines",
           mask: "lines",
           linesClass: "split-line",
+          // "auto" names the element with aria-label and hides the lines. A <p> may not carry
+          // aria-label, so a statement set as a paragraph would be read as nothing: leave its text as it is.
+          aria: Tag === "p" ? "none" : "auto",
           autoSplit: true,
           onSplit: (self) =>
             gsap.from(self.lines, {

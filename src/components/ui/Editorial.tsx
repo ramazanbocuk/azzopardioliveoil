@@ -105,7 +105,7 @@ export function Points({ eyebrow, title, items, tone }: { eyebrow?: string; titl
 /** Closing band that hands the reader to the next page. */
 export function NextPage({ eyebrow = "Next", title, href, label }: { eyebrow?: string; title: string; href: string; label: string }) {
   return (
-    <section className="grain bg-olive-900 text-ivory">
+    <section data-ground="olive" className="grain bg-olive-900 text-ivory">
       <div className="container-page relative z-10 flex flex-col items-start gap-8 py-section-sm lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="text-label text-gold-300">{eyebrow}</p>

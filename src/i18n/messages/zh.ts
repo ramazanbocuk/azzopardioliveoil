@@ -40,7 +40,7 @@ export const zh: Messages = {
   },
   footer: {
     label: "页脚",
-    tagline: "用心甄选、逐批编号的高多酚橄榄油。",
+    tagline: "由我们两人甄选、逐批编号的高多酚橄榄油。",
     shopTitle: "商店",
     shopAll: "全部商品",
     evoo: "特级初榨橄榄油",

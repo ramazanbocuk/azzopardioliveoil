@@ -40,7 +40,7 @@ export const ko: Messages = {
   },
   footer: {
     label: "하단 메뉴",
-    tagline: "정성껏 고르고 로트마다 번호를 매긴 고폴리페놀 올리브오일.",
+    tagline: "저희 두 사람이 고르고 로트마다 번호를 매긴 고폴리페놀 올리브오일.",
     shopTitle: "스토어",
     shopAll: "전체 상품",
     evoo: "엑스트라 버진 올리브오일",

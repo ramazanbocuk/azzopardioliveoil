@@ -16,10 +16,11 @@ const controlTone = {
 
 type FieldBase = { label: string; hint?: string; error?: string; tone?: "light" | "dark" };
 
-function Messages({ id, hint, error }: { id: string; hint?: string; error?: string }) {
+function Messages({ id, hint, error, tone = "light" }: { id: string; hint?: string; error?: string; tone?: FieldBase["tone"] }) {
   if (error) {
+    // Terracotta reads at 2.2:1 on olive: on a dark ground the error is ivory, marked by its weight.
     return (
-      <p id={`${id}-msg`} role="alert" className="text-small mt-2 text-terracotta-700">
+      <p id={`${id}-msg`} role="alert" className={clsx("text-small mt-2", tone === "dark" ? "font-medium text-ivory" : "text-terracotta-700")}>
         {error}
       </p>
     );
@@ -45,7 +46,7 @@ export function TextField({ label, hint, error, tone = "light", className, ...pr
         className={clsx(control, controlTone[tone], error && "!border-terracotta-700")}
         {...props}
       />
-      <Messages id={id} hint={hint} error={error} />
+      <Messages id={id} hint={hint} error={error} tone={tone} />
     </div>
   );
 }
@@ -58,14 +59,14 @@ export function SelectField({ label, hint, error, tone = "light", className, chi
         {label}
       </label>
       <div className="relative">
-        <select id={id} aria-describedby={hint || error ? `${id}-msg` : undefined} className={clsx(control, controlTone[tone], "appearance-none pr-8")} {...props}>
+        <select id={id} aria-invalid={error ? true : undefined} aria-describedby={hint || error ? `${id}-msg` : undefined} className={clsx(control, controlTone[tone], "appearance-none pr-8")} {...props}>
           {children}
         </select>
         <svg aria-hidden="true" viewBox="0 0 12 8" className="pointer-events-none absolute right-1 top-1/2 h-2 w-3 -translate-y-1/2" fill="none" stroke="currentColor" strokeWidth="1.25">
           <path d="m1 1.500 5 5 5-5" />
         </svg>
       </div>
-      <Messages id={id} hint={hint} error={error} />
+      <Messages id={id} hint={hint} error={error} tone={tone} />
     </div>
   );
 }

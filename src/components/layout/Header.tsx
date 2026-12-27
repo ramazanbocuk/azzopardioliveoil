@@ -27,6 +27,8 @@ export function Header({ countries }: { countries: string[] }) {
   const [open, setOpen] = useState(false);
   const headerRef = useRef<HTMLElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const [navFits, setNavFits] = useState(true);
   const count = useCart().cart.itemCount;
   const { m, plural } = useI18n();
 
@@ -55,6 +57,22 @@ export function Header({ countries }: { countries: string[] }) {
     };
   }, []);
 
+  // The six links share the left third of the header with nothing between them and the logo.
+  // In English they fit from 1536px; in German, French or Dutch not even at 1920px. So the
+  // header measures instead of guessing a breakpoint: when the links would run into the logo,
+  // it keeps the Menu button, in every language and at every width.
+  useEffect(() => {
+    const nav = navRef.current;
+    const list = nav?.firstElementChild;
+    if (!nav || !(list instanceof HTMLElement)) return;
+    const measure = () => setNavFits(nav.clientWidth === 0 || list.offsetWidth + 32 <= nav.clientWidth);
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav);
+    measure();
+    document.fonts?.ready.then(measure);
+    return () => observer.disconnect();
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     const previous = document.documentElement.style.overflow;
@@ -76,6 +94,7 @@ export function Header({ countries }: { countries: string[] }) {
     <>
       <header
         ref={headerRef}
+        data-ground={open ? "olive" : undefined}
         className={clsx(
           // Tailwind moves an element with the `translate` property, so that is the one to animate.
           "header-in fixed inset-x-0 top-0 z-50 transition-[translate,background-color,border-color,color] duration-500 ease-out-expo will-change-[translate]",
@@ -88,8 +107,8 @@ export function Header({ countries }: { countries: string[] }) {
         )}
       >
         <div className="container-page grid h-(--header-h) grid-cols-[1fr_auto_1fr] items-center">
-          <nav aria-label={m.nav.primary} className="hidden xl:block">
-            <ul className="flex items-center gap-7 whitespace-nowrap">
+          <nav ref={navRef} aria-label={m.nav.primary} className={clsx("col-start-1 row-start-1 hidden min-w-0 xl:block", !navFits && "invisible")}>
+            <ul className="flex w-max items-center gap-7 whitespace-nowrap">
               {NAV.map((item) => (
                 <li key={item.href}>
                   <Link href={item.href} className="text-label link-underline inline-flex min-h-11 items-center">
@@ -106,7 +125,7 @@ export function Header({ countries }: { countries: string[] }) {
             aria-expanded={open}
             aria-controls="mobile-menu"
             onClick={() => setOpen((value) => !value)}
-            className="text-label -ml-2 inline-flex h-11 items-center gap-3 justify-self-start px-2 xl:hidden"
+            className={clsx("text-label col-start-1 row-start-1 -ml-2 inline-flex h-11 items-center gap-3 justify-self-start px-2", navFits && "xl:hidden")}
           >
             <span aria-hidden="true" className="relative block h-2.5 w-6">
               <span className={clsx("absolute inset-x-0 top-0 h-px bg-current transition-transform duration-500 ease-out-expo", open && "translate-y-[5px] rotate-45")} />
@@ -115,12 +134,12 @@ export function Header({ countries }: { countries: string[] }) {
             <span className="max-sm:sr-only">{open ? m.common.close : m.common.menu}</span>
           </button>
 
-          <Link href="/" className="justify-self-center" onClick={() => setOpen(false)}>
+          <Link href="/" className="col-start-2 row-start-1 justify-self-center" onClick={() => setOpen(false)}>
             <Wordmark mono={open} />
             <span className="sr-only">, {m.common.home}</span>
           </Link>
 
-          <div className="flex items-center justify-self-end">
+          <div className="col-start-3 row-start-1 flex items-center justify-self-end">
             <LocaleSelector placement="header" countries={countries} />
             <Link href="/search" aria-label={m.nav.search} className={clsx(iconButton, "hidden sm:grid")}>
               <SearchIcon />
@@ -140,9 +159,11 @@ export function Header({ countries }: { countries: string[] }) {
 
       <div
         id="mobile-menu"
+        data-ground="olive"
         inert={!open}
         className={clsx(
-          "fixed inset-0 z-40 flex flex-col bg-olive-900 text-ivory transition-[opacity,visibility] duration-700 ease-out-expo xl:hidden",
+          "fixed inset-0 z-40 flex flex-col bg-olive-900 text-ivory transition-[opacity,visibility] duration-700 ease-out-expo",
+          navFits && "xl:hidden",
           open ? "visible opacity-100" : "invisible opacity-0",
         )}
       >
