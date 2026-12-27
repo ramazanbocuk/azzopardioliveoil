@@ -12,6 +12,7 @@ import { mustEnrol } from "@/server/auth";
 import { pendingTotp } from "@/server/twoFactor";
 import "../globals.css";
 import { beginTwoFactor, chooseNewPassword, confirmTwoFactor, forgotPassword, signIn, signOut } from "./actions";
+import { TotpQrCode } from "@/components/admin/TotpQrCode";
 
 export const metadata: Metadata = {
   title: { default: "Admin", template: "%s — Azzopardi Admin" },
@@ -139,7 +140,7 @@ function ChooseNewPassword() {
 }
 
 /** The only screen a signed-in member of staff sees until their second factor is confirmed. */
-function SetUpTwoFactor({ name, pending }: { name: string; pending: { secret: string } | null }) {
+function SetUpTwoFactor({ name, pending }: { name: string; pending: { secret: string; uri: string } | null }) {
   return (
     <div className="grid min-h-svh place-items-center bg-[#f3f1ea] px-5 py-10 font-sans text-ink">
       <div className="w-full max-w-lg border border-ink/10 bg-white p-8">
@@ -154,10 +155,16 @@ function SetUpTwoFactor({ name, pending }: { name: string; pending: { secret: st
         {pending ? (
           <div className="mt-6 space-y-5">
             <ol className="list-decimal space-y-2 pl-5">
-              <li>Open your authenticator app and choose to add an account by entering a setup key.</li>
               <li>
-                Enter this key (type: time-based):
-                <code className="mt-2 block w-fit select-all break-all border border-ink/20 bg-stone-300/30 px-3 py-2 font-mono text-[0.9375rem] tracking-wider">{pending.secret.match(/.{1,4}/g)?.join(" ")}</code>
+                Open your authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Authy), choose to add an account, and scan this code:
+                <div className="mt-3">
+                  <TotpQrCode uri={pending.uri} />
+                </div>
+                <details className="text-small mt-3">
+                  <summary className="cursor-pointer underline decoration-ink/30 underline-offset-4">Cannot scan? Enter a setup key instead</summary>
+                  <p className="mt-2">Choose to enter a setup key, type: time-based, and type:</p>
+                  <code className="mt-2 block w-fit select-all break-all border border-ink/20 bg-stone-300/30 px-3 py-2 font-mono text-[0.9375rem] tracking-wider">{pending.secret.match(/.{1,4}/g)?.join(" ")}</code>
+                </details>
               </li>
               <li>Enter the 6-digit code the app now shows.</li>
             </ol>
