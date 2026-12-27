@@ -23,6 +23,8 @@ test("staff must set up two-factor sign-in, then open a dollar market that custo
   await expect(page.getByRole("navigation", { name: "Admin" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByRole("img", { name: "QR code to scan with your authenticator app" })).toBeVisible();
+  await page.getByText("Cannot scan? Enter a setup key instead").click();
   const key = (await page.locator("code").innerText()).replace(/\s/g, "");
   expect(key).toMatch(/^[A-Z2-7]{32}$/);
   // A wrong code is refused, with the reason on the same screen.
